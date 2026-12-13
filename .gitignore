@@ -1,0 +1,25 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Generated evaluation and optimization outputs
+reports/eval/*
+!reports/eval/.gitkeep
+reports/eval/*/*.partial.jsonl
+
+# Local index, embeddings cache, and UI run database
+data/index/
+data/fastembed/
+data/history.db
+config/*.local.yaml
+
+# Frontend dependencies and build artifacts
+frontend/node_modules/
+frontend/dist/

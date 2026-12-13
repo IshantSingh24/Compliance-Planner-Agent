@@ -1,0 +1,66 @@
+# Model registry for Compliance Planner Agent (OpenAI-compatible or Anthropic Messages APIs).
+# API keys are read from the environment variable named in `api_key_env` (models missing a key are skipped).
+# Optional fields: timeout_s, sampling {temperature, top_p, seed}, extra_body, max_tokens_param, headers_env.
+models:
+  - id: nemotron-nano
+    api: openai
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_API_KEY
+    model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+    price_per_million_tokens: {input: 0.05, output: 0.20}
+    limits: {requests_per_minute: 15, tokens_per_minute: 400000}
+    timeout_s: 180
+    sampling: {temperature: 0.2, top_p: 0.95, seed: 42}
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}
+
+  - id: gpt-oss-20b
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: openai/gpt-oss-20b
+    price_per_million_tokens: {input: 0.17, output: 0.36}
+    limits: {requests_per_minute: 30, tokens_per_minute: 8000}
+    timeout_s: 180
+    sampling: {temperature: 0.6, top_p: 0.95}
+
+  - id: gpt-oss-120b
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: openai/gpt-oss-120b
+    price_per_million_tokens: {input: 0.33, output: 0.71}
+    limits: {requests_per_minute: 30, tokens_per_minute: 8000}
+    timeout_s: 180
+    sampling: {temperature: 0.6, top_p: 0.95}
+
+  - id: nemotron-ultra
+    api: openai
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_API_KEY
+    model: nvidia/nemotron-3-ultra-550b-a55b
+    price_per_million_tokens: {input: 0.50, output: 2.50}
+    limits: {requests_per_minute: 6, tokens_per_minute: 400000}
+    timeout_s: 300
+    sampling: {temperature: 0.0, seed: 42}
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}
+
+  - id: qwen3.8-27b
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: qwen/qwen3.8-27b
+    price_per_million_tokens: {input: 0.80, output: 4.00}
+    limits: {requests_per_minute: 30, tokens_per_minute: 8000}
+    timeout_s: 180
+    sampling: {temperature: 0.0, seed: 42}
+
+  - id: nemotron-super
+    api: openai
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_API_KEY
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    price_per_million_tokens: {input: 0.15, output: 0.50}
+    limits: {requests_per_minute: 15, tokens_per_minute: 400000}
+    timeout_s: 300
+    sampling: {temperature: 0.0}
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}

@@ -23,3 +23,6 @@ config/*.local.yaml
 # Frontend dependencies and build artifacts
 frontend/node_modules/
 frontend/dist/
+
+# Local project profile / report docs
+profile/

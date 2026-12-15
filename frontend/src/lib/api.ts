@@ -21,12 +21,17 @@ export interface OpenQuestion {
   why_unclear: string
 }
 
+export interface ModelUse {
+  step: string
+  model: string
+}
+
 export interface Usage {
   cost_usd: number
   input_tokens: number
   output_tokens: number
   latency_ms: number
-  models: { step: string; model: string }[]
+  models: ModelUse[]
 }
 
 export interface PlanResponse {
@@ -47,7 +52,6 @@ export interface HistoryEntry extends HistoryItem {
   cached: boolean
 }
 
-/** An error the service reported, in its `{error: {type, message}}` shape. */
 export class ApiError extends Error {
   readonly status: number
   readonly kind: string
@@ -59,55 +63,72 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
-  let res: Response
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  let response: Response
   try {
-    res = await fetch(path, init)
+    response = await fetch(path, init)
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError(0, 'unreachable', 'The service could not be reached.')
+    throw new ApiError(0, 'unreachable', 'The compliance service could not be reached.')
   }
-  if (res.ok) return res
+  if (response.ok) return response
+
   let kind = 'http_error'
-  let message = `Request failed with status ${res.status}.`
+  let message = `Service returned HTTP ${response.status}.`
   try {
-    const body = await res.json()
-    if (body?.error?.message) {
-      kind = body.error.type ?? kind
-      message = body.error.message
+    const payload = await response.json()
+    if (payload?.error?.message) {
+      kind = payload.error.type ?? kind
+      message = payload.error.message
     }
   } catch {
-    // not JSON: keep the generic message
+    // Non-JSON response: keep status fallback message.
   }
-  throw new ApiError(res.status, kind, message)
+  throw new ApiError(response.status, kind, message)
 }
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
-export async function createPlan(
+export async function checkServiceHealth(): Promise<boolean> {
+  try {
+    const res = await fetch('/health')
+    if (!res.ok) return false
+    const data = await res.json()
+    return data?.status === 'ok'
+  } catch {
+    return false
+  }
+}
+
+export async function runCompliancePlan(
   scenario: string,
   maxCostUsd: number | null,
   signal: AbortSignal,
 ): Promise<{ response: PlanResponse; cached: boolean }> {
-  const res = await request('/v1/plan', {
+  const payload = maxCostUsd === null ? { scenario } : { scenario, max_cost_usd: maxCostUsd }
+  const res = await apiFetch('/v1/plan', {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify(maxCostUsd === null ? { scenario } : { scenario, max_cost_usd: maxCostUsd }),
+    body: JSON.stringify(payload),
     signal,
   })
   return { response: await res.json(), cached: res.headers.get('X-Cache') === 'hit' }
 }
 
-export async function listHistory(): Promise<HistoryItem[]> {
-  return (await request('/v1/history')).json()
+export async function fetchRunHistory(): Promise<HistoryItem[]> {
+  return (await apiFetch('/v1/history')).json()
 }
 
-export async function getHistory(id: string): Promise<HistoryEntry> {
-  return (await request(`/v1/history/${encodeURIComponent(id)}`)).json()
+export async function fetchRunDetail(id: string): Promise<HistoryEntry> {
+  return (await apiFetch(`/v1/history/${encodeURIComponent(id)}`)).json()
 }
 
-export async function saveHistory(scenario: string, response: PlanResponse, cached: boolean): Promise<HistoryItem> {
-  const res = await request('/v1/history', {
+export async function persistRun(
+  scenario: string,
+  response: PlanResponse,
+  cached: boolean,
+): Promise<HistoryItem> {
+  const res = await apiFetch('/v1/history', {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({ scenario, response, cached }),
@@ -115,6 +136,6 @@ export async function saveHistory(scenario: string, response: PlanResponse, cach
   return res.json()
 }
 
-export async function deleteHistory(id: string): Promise<void> {
-  await request(`/v1/history/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export async function removeSavedRun(id: string): Promise<void> {
+  await apiFetch(`/v1/history/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

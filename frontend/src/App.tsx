@@ -1,135 +1,230 @@
-import { PanelLeft } from 'lucide-react'
+import { AlertCircle, PanelLeft, RotateCcw, Scale } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { CostCapInput } from '@/components/cost-cap-input'
-import { EmptyIntro } from '@/components/empty-intro'
-import { ExampleList } from '@/components/example-list'
-import AIChat, { type ChatMessage } from '@/components/kokonutui/ai-chat'
-import { PlanResult } from '@/components/plan-result'
-import { Sidebar } from '@/components/sidebar'
-import { Button } from '@/components/ui/button'
-import { useScenarioRuns, type View } from '@/hooks/use-scenario-runs'
-import { parseCostCap } from '@/lib/cost-cap'
-import { toMarkdown } from '@/lib/format'
+import { ArchiveDrawer } from '@/components/ArchiveDrawer'
+import { AssessmentView } from '@/components/AssessmentView'
+import { PipelineLoader } from '@/components/PipelineLoader'
+import { SamplePrompts } from '@/components/SamplePrompts'
+import { ScenarioForm } from '@/components/ScenarioForm'
+import { ThemeToggle } from '@/components/ThemeToggle'
+import { useComplianceSession } from '@/hooks/use-compliance-session'
+import { parseBudgetCap } from '@/lib/cost-cap'
+import { cn } from '@/lib/utils'
 
-// The service's own limits on `scenario` (PlanRequest).
-const MIN_SCENARIO = 10
-const MAX_SCENARIO = 4000
+const MIN_SCENARIO_CHARS = 10
+const MAX_SCENARIO_CHARS = 4000
 
-const isWide = () => window.matchMedia('(min-width: 768px)').matches
-
-function toMessages(view: View | null): ChatMessage[] {
-  if (!view) return []
-  const messages: ChatMessage[] = [{ id: `${view.key}-scenario`, role: 'user', text: view.scenario }]
-  if (view.response) messages.push({ id: `${view.key}-answer`, role: 'assistant', text: '' })
-  return messages
-}
+const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches
 
 export default function App() {
-  const { view, history, historyState, run, stop, startNew, open, remove } = useScenarioRuns()
+  const {
+    session,
+    history,
+    historyStatus,
+    serviceHealth,
+    submitScenario,
+    cancelRun,
+    resetSession,
+    loadSavedRun,
+    deleteSavedRun,
+  } = useComplianceSession()
+
   const [draft, setDraft] = useState('')
   const [costCap, setCostCap] = useState('')
-  const [sidebarOpen, setSidebarOpen] = useState(isWide)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const [drawerOpen, setDrawerOpen] = useState(isDesktop)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const send = (scenario: string) => {
-    const cap = parseCostCap(costCap)
+  const submitBrief = (text: string) => {
+    const cap = parseBudgetCap(costCap)
     if (cap === 'invalid') return
-    setDraft('')
-    run(scenario, cap)
+    void submitScenario(text, cap)
   }
 
-  // On a narrow screen the sidebar covers the page, so picking something closes it.
-  const closeOnNarrow = () => {
-    if (!isWide()) setSidebarOpen(false)
+  const closeDrawerOnMobile = () => {
+    if (!isDesktop()) setDrawerOpen(false)
+  }
+
+  const handleNewAssessment = () => {
+    resetSession()
+    setDraft('')
+    closeDrawerOnMobile()
+  }
+
+  const handleEditScenario = (text: string) => {
+    resetSession()
+    setDraft(text)
+    window.setTimeout(() => textareaRef.current?.focus(), 0)
   }
 
   return (
-    <div className="flex h-full gap-3 p-3">
-      {sidebarOpen ? (
-        <>
+    <div className="flex h-full flex-col bg-canvas text-ink">
+      {/* Top Command Bar */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
+        <div className="flex min-w-0 items-center gap-3">
           <button
-            aria-label="Close sidebar"
-            className="fixed inset-0 z-10 bg-black/50 md:hidden"
-            onClick={() => setSidebarOpen(false)}
+            aria-label={drawerOpen ? 'Hide archive drawer' : 'Show archive drawer'}
+            aria-pressed={drawerOpen}
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-line bg-canvas text-ink-muted transition-colors hover:text-ink"
+            onClick={() => setDrawerOpen((prev) => !prev)}
             type="button"
-          />
-          <Sidebar
-            activeId={view?.historyId ?? null}
-            className="max-md:fixed max-md:inset-y-3 max-md:left-3 max-md:z-20 max-md:h-auto max-md:shadow-[0_24px_48px_-12px_rgb(0_0_0/0.8)]"
-            history={history}
-            historyState={historyState}
-            onDelete={remove}
-            onNew={() => {
-              startNew()
-              setDraft('')
-              closeOnNarrow()
-            }}
-            onSelect={(id) => {
-              open(id)
-              closeOnNarrow()
-            }}
-          />
-        </>
-      ) : null}
-
-      <main className="relative flex min-w-0 flex-1 flex-col rounded-2xl border border-white/[0.07] bg-card">
-        <header className="flex h-14 shrink-0 items-center gap-3 px-4">
-          <Button
-            aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-            aria-pressed={sidebarOpen}
-            className="text-zinc-400"
-            onClick={() => setSidebarOpen((value) => !value)}
-            size="icon"
-            variant="ghost"
           >
-            <PanelLeft />
-          </Button>
-          <p className="truncate text-[13px] text-zinc-500">SEBI and NSE algorithmic-trading rules · 16 documents</p>
-        </header>
+            <PanelLeft className="size-4" />
+          </button>
 
-        <div className="min-h-0 flex-1">
-          <AIChat
-            composerTools={<CostCapInput onChange={setCostCap} value={costCap} />}
-            copyText={() => (view?.response ? toMarkdown(view.scenario, view.response) : '')}
-            draft={draft}
-            emptyFooter={
-              <ExampleList
-                onPick={(scenario) => {
-                  setDraft(scenario)
-                  input.current?.focus()
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-ink">
+              <Scale className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-sm font-semibold tracking-tight text-ink">
+                  Compliance Planner
+                </h1>
+                <span className="hidden rounded bg-recessed px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-ink-muted uppercase sm:inline">
+                  SEBI &amp; NSE
+                </span>
+              </div>
+              <p className="hidden truncate text-[11px] text-ink-muted sm:block">
+                Rule-grounded planning · 16 regulatory circulars
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <span
+            className="hidden items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 py-1 text-[11px] font-medium text-ink-muted sm:inline-flex"
+            title="Live FastAPI /health status"
+          >
+            <span
+              className={cn(
+                'size-2 rounded-full',
+                serviceHealth === 'online'
+                  ? 'bg-accent'
+                  : serviceHealth === 'offline'
+                    ? 'bg-danger'
+                    : 'bg-warn',
+              )}
+            />
+            {serviceHealth === 'online' ? 'API Ready' : serviceHealth === 'offline' ? 'API Offline' : 'Checking API'}
+          </span>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      {/* Split Workspace */}
+      <div className="flex min-h-0 flex-1">
+        <ArchiveDrawer
+          activeId={session?.historyId ?? null}
+          items={history}
+          onClose={() => setDrawerOpen(false)}
+          onCreateNew={handleNewAssessment}
+          onDeleteItem={(id) => void deleteSavedRun(id)}
+          onOpenItem={(id) => {
+            void loadSavedRun(id)
+            closeDrawerOnMobile()
+          }}
+          open={drawerOpen}
+          status={historyStatus}
+        />
+
+        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+          {!session ? (
+            <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pt-2">
+              <div className="flex flex-col gap-2">
+                <span className="w-fit rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
+                  Verified Regulatory Workbench
+                </span>
+                <h2 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                  Assess an algorithmic-trading or research-analyst workflow
+                </h2>
+                <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+                  Submit a plain-English business scenario. Every step, prohibition, and unresolved regulatory point
+                  is mapped strictly to active circulars with page-level verbatim citations.
+                </p>
+              </div>
+
+              <ScenarioForm
+                costCap={costCap}
+                draft={draft}
+                maxLength={MAX_SCENARIO_CHARS}
+                minLength={MIN_SCENARIO_CHARS}
+                onCostCapChange={setCostCap}
+                onDraftChange={setDraft}
+                onSubmit={(text) => {
+                  setDraft('')
+                  submitBrief(text)
+                }}
+                submitting={false}
+                textareaRef={textareaRef}
+              />
+
+              <SamplePrompts
+                onPick={(prompt) => {
+                  setDraft(prompt)
+                  textareaRef.current?.focus()
                 }}
               />
-            }
-            emptyState={<EmptyIntro />}
-            errorMessage={view?.error ?? undefined}
-            inputRef={input}
-            maxLength={MAX_SCENARIO}
-            messages={toMessages(view)}
-            minLength={MIN_SCENARIO}
-            onDraftChange={setDraft}
-            // A failed run can be retried; a saved answer that failed to load cannot be re-run from here.
-            onRetry={view && view.historyId === null ? () => send(view.scenario) : undefined}
-            onSend={send}
-            onStop={() => {
-              const scenario = stop()
-              if (scenario !== null) setDraft(scenario)
-            }}
-            pendingLabel={view?.historyId ? 'Loading' : 'Checking the documents'}
-            placeholder={view ? 'Check another scenario' : 'Describe the scenario to check'}
-            renderReply={() =>
-              view?.response ? (
-                <div className="flex flex-col gap-4">
-                  <PlanResult cached={view.cached} response={view.response} />
-                  {view.notSaved ? (
-                    <p className="text-[13px] text-amber-300/90">This answer could not be saved to history.</p>
-                  ) : null}
+            </div>
+          ) : session.phase === 'loading' ? (
+            <PipelineLoader
+              isSavedLoad={session.historyId !== null}
+              onCancel={
+                session.historyId === null
+                  ? () => {
+                      const restored = cancelRun()
+                      if (restored !== null) setDraft(restored)
+                    }
+                  : undefined
+              }
+              scenario={session.scenario}
+            />
+          ) : session.phase === 'error' ? (
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+              <div className="rounded-xl border border-line bg-surface p-4">
+                <span className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">Scenario Brief</span>
+                <p className="mt-1.5 text-sm text-ink">{session.scenario}</p>
+              </div>
+
+              <div className="rounded-2xl border border-danger/40 bg-danger-soft p-5">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="mt-0.5 size-5 shrink-0 text-danger" />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-sm font-semibold text-danger">Assessment Failed</h2>
+                    <p className="mt-1 text-sm text-ink">{session.error}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {session.historyId === null ? (
+                        <button
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-danger px-3 text-xs font-semibold text-white hover:opacity-90"
+                          onClick={() => submitBrief(session.scenario)}
+                          type="button"
+                        >
+                          <RotateCcw className="size-3.5" />
+                          Retry Request
+                        </button>
+                      ) : null}
+                      <button
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-recessed"
+                        onClick={() => handleEditScenario(session.scenario)}
+                        type="button"
+                      >
+                        Edit Brief
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              ) : null
-            }
-            status={view?.status ?? 'ready'}
-          />
-        </div>
-      </main>
+              </div>
+            </div>
+          ) : session.response ? (
+            <AssessmentView
+              cached={session.cached}
+              notSaved={session.notSaved}
+              onEditScenario={handleEditScenario}
+              response={session.response}
+              scenario={session.scenario}
+            />
+          ) : null}
+        </main>
+      </div>
     </div>
   )
 }

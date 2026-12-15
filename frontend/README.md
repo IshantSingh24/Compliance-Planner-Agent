@@ -1,10 +1,11 @@
-# Compliance Planner Agent Web UI
+# Compliance Planner Web Workbench
 
-React + Vite + Tailwind web interface served at `/` by FastAPI once built into `frontend/dist`.
+React 19 + TypeScript + Tailwind CSS UI served at `/` by FastAPI once built into `frontend/dist`.
 
 ```bash
 npm ci
-npm run build   # builds frontend/dist for the backend static mount
-npm run dev     # starts Vite dev server on http://localhost:5173 (proxies /v1 and /health to :8000)
-npm test        # runs Vitest unit tests
+npm run lint    # run oxlint checks
+npm test        # run Vitest unit tests
+npm run build   # type-check and build frontend/dist
+npm run dev     # Vite dev server on :5173 (proxies /v1 and /health to :8000)
 ```

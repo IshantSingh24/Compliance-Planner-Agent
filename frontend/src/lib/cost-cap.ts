@@ -1,7 +1,7 @@
-/** The cost-cap field's text as a request value: null when empty (service default), 'invalid' when unusable. */
-export function parseCostCap(text: string): number | null | 'invalid' {
-  const trimmed = text.trim()
+/** Parse optional budget cap text (`null` = service default, `'invalid'` = bad input). */
+export function parseBudgetCap(raw: string): number | null | 'invalid' {
+  const trimmed = raw.trim()
   if (trimmed === '') return null
-  const value = Number(trimmed)
-  return Number.isFinite(value) && value >= 0 ? value : 'invalid'
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 'invalid'
 }

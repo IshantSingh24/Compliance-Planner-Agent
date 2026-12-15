@@ -69,7 +69,7 @@ keyword lists) that together find every rule deciding whether and how the scenar
 ONLY topics relevant to the scenario (do not spend query slots on order-type bans unless order \
 execution is involved, and cover white-box vs black-box / Research Analyst registration whenever \
 algos are developed or offered), including as applicable:
-- each actor's registration, empanelment or exemption (e.g. already empanelled vs trading member in-house vs new provider), registration documents (auditor report certificate strategy RMS write-up), and turnaround time (TAT)
+- each actor's registration, empanelment or exemption (e.g. already empanelled vs trading member in-house vs new provider), registration documents (auditor report certificate strategy RMS write-up), and turnaround time (TAT); whenever an entity builds or offers an algo, dedicate one query specifically to empanelment exemption and registration TAT
 - developer route, strategy category (white-box execution vs black-box / Research Analyst registration), and monthly mock trading rules or exemptions
 - thresholds and limits on both sides, order type bans (market orders, IOC, commodity segment, market price protection limit price), and penalties or caps
 - technical, hosting (broker server vs client static IP) and identification controls, plus static IP sharing (family definition) and update limits
@@ -114,7 +114,10 @@ must be hosted; which party is principal and which is agent; and exemptions with
 reason.
 Apply each rule only to the actor and the section it is written for. A rule written for one kind \
 of entity (for example a client writing its own algo) does not carry over to another (for example \
-the users of a provider's product), even when the wording looks general. Never invent conditional \
+the users of a provider's product), even when the wording looks general. Where a later circular \
+restricts client static IP access solely to self-developed tech-savvy retail investors, never tell \
+ordinary retail clients of a vendor/app or broker platform to provide their own static IP — state \
+instead whose static IP applies per the sources (broker or vendor infrastructure). Never invent conditional \
 loopholes that contradict the scenario's stated parties (for instance, do not say a friend or general \
 subscriber may use an investor's algo or static IP 'if they are family / tech-savvy').
 5. not_allowed: anything in the scenario the rules forbid (including the scenario's specific actor \
@@ -125,8 +128,8 @@ too), plus the nearest allowed alternative the sources support.
 unstated. Never infer "no fee", "not allowed", "allowed" or "lapses" from silence: if the scenario \
 asks about it and no source states it, state the rule the sources do give and raise the point \
 here. If the scenario hinges on a novel tool, technology, or product model (e.g. AI-generated code \
-or copy-trading) that no source defines or addresses, do NOT claim in plan or not_allowed that the \
-documents forbid or disqualify it; instead state only the general rule from the sources and put \
+or copy-trading) that no source defines or addresses, NEVER claim in plan or not_allowed that the \
+tool fails the rule or disqualifies the client; state only the general rule neutrally and leave \
 whether or how the novel case satisfies it in open_questions. If a multi-part question settles one \
 part (e.g. timeline) while leaving another unstated (e.g. regulatory fee or approval timeline), \
 answer the settled part and put the unstated part in open_questions. Do not ask about details the \

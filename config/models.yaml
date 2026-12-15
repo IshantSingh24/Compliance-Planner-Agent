@@ -31,7 +31,8 @@ models:
     price_per_million_tokens: {input: 0.33, output: 0.71}
     limits: {requests_per_minute: 30, tokens_per_minute: 8000}
     timeout_s: 180
-    sampling: {temperature: 0.6, top_p: 0.95}
+    sampling: {temperature: 0.0}
+    extra_body: {reasoning_effort: low, response_format: {type: json_object}}
 
   - id: nemotron-ultra
     api: openai

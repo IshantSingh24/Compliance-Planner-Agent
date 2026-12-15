@@ -1,6 +1,6 @@
 """Public HTTP API schemas and internal structured-output models."""
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 MAX_SCENARIO_CHARS = 4000
@@ -94,8 +94,19 @@ class DraftStep(BaseModel):
 
 class DraftNotAllowed(BaseModel):
     what: str
-    alternative: str
+    alternative: str = ""
     citations: list[DraftCitation] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_step_keys(cls, data: object) -> object:
+        if isinstance(data, dict) and "what" not in data and "step" in data:
+            return {
+                **data,
+                "what": data["step"],
+                "alternative": data.get("alternative") or data.get("why", ""),
+            }
+        return data
 
 
 class DraftPlan(BaseModel):

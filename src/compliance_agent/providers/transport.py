@@ -158,10 +158,17 @@ class LLMClient:
                 content_txt = body["choices"][0]["message"]["content"] or ""
                 usage_obj = body.get("usage") or {}
                 tok_in, tok_out = int(usage_obj.get("prompt_tokens", 0)), int(usage_obj.get("completion_tokens", 0))
+                cost_usd = cfg.cost_usd(tok_in, tok_out)
             else:
                 content_txt = "\n".join(blk.get("text", "") for blk in body["content"] if blk.get("type") == "text")
                 usage_obj = body.get("usage") or {}
-                tok_in, tok_out = int(usage_obj.get("input_tokens", 0)), int(usage_obj.get("output_tokens", 0))
+                base_in = int(usage_obj.get("input_tokens", 0))
+                cache_write = int(usage_obj.get("cache_creation_input_tokens", 0))
+                cache_read = int(usage_obj.get("cache_read_input_tokens", 0))
+                tok_in = base_in + cache_write + cache_read
+                tok_out = int(usage_obj.get("output_tokens", 0))
+                effective_in = base_in + 1.25 * cache_write + 0.1 * cache_read
+                cost_usd = (effective_in * cfg.price_input_per_m + tok_out * cfg.price_output_per_m) / 1_000_000
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMResponseError(f"{cfg.id}: unexpected response body: {resp.text[:300]}") from exc
 
@@ -170,7 +177,7 @@ class LLMClient:
             input_tokens=tok_in,
             output_tokens=tok_out,
             model_id=cfg.id,
-            cost_usd=cfg.cost_usd(tok_in, tok_out),
+            cost_usd=cost_usd,
             latency_ms=elapsed_ms,
         )
 
@@ -202,11 +209,16 @@ class LLMClient:
             "x-api-key": cfg.api_key(),
             "anthropic-version": "2023-06-01",
         }
+        system_payload: list[dict] | str = (
+            [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]
+            if system_prompt
+            else ""
+        )
         body = {
             **cfg.extra_body,
             **cfg.sampling(),
             "model": cfg.model,
-            "system": system_prompt,
+            "system": system_payload,
             "messages": [{"role": "user", "content": user_prompt}],
             "max_tokens": max_tokens,
         }

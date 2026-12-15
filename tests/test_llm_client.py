@@ -71,16 +71,25 @@ def test_anthropic_adapter(monkeypatch) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "https://example.test/v1/messages"
         assert request.headers["x-api-key"] == "secret"
+        payload = json.loads(request.content)
+        assert payload["system"] == [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}]
         return httpx.Response(
             200,
             json={
                 "content": [{"type": "text", "text": "hi"}],
-                "usage": {"input_tokens": 12, "output_tokens": 4},
+                "usage": {
+                    "input_tokens": 12,
+                    "cache_creation_input_tokens": 100,
+                    "cache_read_input_tokens": 200,
+                    "output_tokens": 4,
+                },
             },
         )
 
     r = _run(handler, _cfg("anthropic"))
-    assert (r.text, r.input_tokens, r.output_tokens) == ("hi", 12, 4)
+    assert (r.text, r.input_tokens, r.output_tokens) == ("hi", 312, 4)
+    expected_cost = ((12 + 1.25 * 100 + 0.1 * 200) * 1.0 + 4 * 2.0) / 1_000_000
+    assert r.cost_usd == pytest.approx(expected_cost)
 
 
 @pytest.mark.parametrize(

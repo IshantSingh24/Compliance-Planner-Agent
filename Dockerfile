@@ -34,6 +34,7 @@ COPY documents ./documents
 COPY eval ./eval
 RUN python -m compliance_agent.cli ingest
 COPY tests ./tests
+COPY client ./client
 COPY optimize.py ./
 COPY --from=frontend /frontend/dist ./frontend/dist
 

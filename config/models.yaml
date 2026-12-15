@@ -55,6 +55,17 @@ models:
     timeout_s: 180
     sampling: {temperature: 0.0, seed: 42}
 
+  - id: qwen4-35b
+    api: openai
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_API_KEY
+    model: qwen/qwen4-35b-a3b
+    price_per_million_tokens: {input: 0.06, output: 0.36}
+    limits: {requests_per_minute: 15, tokens_per_minute: 400000}
+    timeout_s: 180
+    sampling: {temperature: 0.0}
+    extra_body: {chat_template_kwargs: {enable_thinking: false}, response_format: {type: json_object}}
+
   - id: nemotron-super
     api: openai
     base_url: https://integrate.api.nvidia.com/v1

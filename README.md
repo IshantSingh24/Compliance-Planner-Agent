@@ -1,244 +1,109 @@
 # Compliance Planner Agent
 
-Structured compliance planning engine for Indian algorithmic-trading and research-analyst regulations across **16 SEBI and NSE regulatory circulars and regulations**. Given a business scenario in plain English, the service produces an actionable compliance plan, highlights prohibited activities alongside compliant alternatives, and isolates regulatory gaps that remain unsettled—with every requirement backed by document, page, and verbatim quote citations.
+Evidence-grounded compliance planner for Indian algorithmic-trading and research-analyst rules across **16 SEBI and NSE regulatory documents**. Given a business scenario, it outputs required `plan` steps, prohibited practices (`not_allowed`) with compliant alternatives, and `open_questions`—every claim verified against document, page, and verbatim quote citations.
 
 ---
 
-## Core Design Principles
-
-- **Precedence-Aware Document Corpus**: Regulatory filings evolve rapidly through corrigenda, FAQs, consolidated circulars, and amendments. Rather than inferring precedence at query time from raw dates alone, `documents/manifest.yaml` explicitly models `in_force`, `superseded`, `uncertain`, `superseded_by`, `amended_by`, `reproduces`, and `subordinate_to` relationships, enforcing an optional `AS_OF_DATE`.
-- **Self-Contained Hybrid Retrieval**: No external vector service is required. Ingestion extracts text page-by-page across PDF and Word files, removes strikethrough redlines and footnote boilerplate, applies Tesseract OCR where needed, chunks by numbered clause boundaries, and indexes locally with BM25 + dense vector embeddings (`BAAI/bge-base-en-v1.5`).
-- **Source-Label Grounding & Deterministic Audits**: During drafting, the model may only cite indexed sources by surrogate ID (`S1`, `S2`, ...). Post-generation checks resolve those labels back to exact PDF/DOCX pages and quotes using fuzzy sequence matching, audit claim support against source text, re-query tentative open questions to confirm they are genuinely unsettled, and deterministically fix actor/party mismatches.
-- **Config-Driven Multi-Provider Gateway**: Any OpenAI-compatible or Anthropic Messages endpoint can be plugged in via `config/models.yaml` with per-model pricing, timeout, RPM/TPM sliding-window admission, automatic fallback routing, and strict per-request and global USD spend reservations.
-
----
-
-## Request Execution Flow
-
-`POST /v1/plan` execution and background workflows (`docs/diagram/workflows.excalidraw`):
+## Workflows & Design
 
 ![System Workflows](docs/images/workflows.png)
-
-```text
-Client (Web UI / SDK / REST)
-   │
-   ▼
-POST /v1/plan  ──▶  Validate Request (10–4000 chars) + Effective USD Budget Cap
-   │
-   ▼
-Exact-Match LRU Cache + Single-Flight Coalescing (SHA-256)
-   │ [miss]
-   ├──▶ [1] Query Expansion       : Generate 4–6 targeted queries from live document catalog
-   ├──▶ [2] Hybrid Retrieval      : Filter in-force docs, fuse BM25 + cosine via RRF (24k budget)
-   │                                Optional Jina rerank when JINA_API_KEY is set
-   ├──▶ [3] Grounded Drafting     : Emit DraftPlan JSON using source labels (S1..Sn)
-   └──▶ [4] 5-Pass Verification   :
-           • Verbatim quote matching & exact page resolution (rapidfuzz >= 90)
-           • Independent quote-to-claim support verification
-           • Targeted store re-search to settle candidate open questions
-           • Deterministic registration-party correction (Broker / Exchange / SEBI)
-           • Open-question taxonomy filtering (retain genuine regulatory gaps)
-```
-
----
-
-## System Architecture
+*Editable source: [docs/diagram/workflows.excalidraw](docs/diagram/workflows.excalidraw)*
 
 ![Low-Level Design](docs/images/lld.png)
+*Editable source: [docs/diagram/lld.excalidraw](docs/diagram/lld.excalidraw)*
 
-*Editable Excalidraw sources live in [docs/diagram/workflows.excalidraw](docs/diagram/workflows.excalidraw) and [docs/diagram/lld.excalidraw](docs/diagram/lld.excalidraw).*
-
-### 1. Document Registry & Ingestion (`documents/`, `src/compliance_agent/ingest/`, `store.py`)
-- **`manifest.py`**: Loads `documents/manifest.yaml`, propagates post-publication amendments onto consolidated circulars, hides future/superseded filings from retrieval, and attaches provenance notes describing which prevailing circular governs conflicts.
-- **`pdf_reader.py`, `docx_reader.py`, `redlines.py`, `ocr.py`**: Preserves page indices, ignores deleted strikethrough spans and footnote clutter in amended PDFs, runs OCR on embedded scanned tables/images when selectable text is empty, and appends structured `[TABLES]` blocks.
-- **`chunker.py`, `embedder.py`, `store.py`**: Segments documents along legal clause boundaries (`500–1,600` chars) while preserving hierarchical section headers, stores `chunks.jsonl` + normalized `embeddings.npy`, and scores queries via `0.45 * BM25 + 0.55 * Cosine` combined using weighted Reciprocal Rank Fusion (`RRF`).
-
-### 2. Model Routing, Rate Limiting & Cost Accounting (`src/compliance_agent/providers/`)
-- **`registry.py` & `transport.py`**: Reads `config/models.yaml` (skipping entries whose `api_key_env` is unset), translates requests for both `openai` Chat Completions and `anthropic` Messages APIs (including prompt caching where configured), strips `<think>` traces/code fences, and repairs minor JSON syntax issues.
-- **`limiter.py`**: 60-second sliding-window `ModelLimiter` reserving 1 request slot + estimated input/output tokens atomically on dispatch, then reconciling to actual provider token counts.
-- **`meter.py` & `router.py`**: Reserves worst-case USD spend before executing calls under async locks so parallel load never exceeds `PER_REQUEST_CAP_USD`, request `max_cost_usd`, or `TOTAL_BUDGET_USD`. If rate-limit wait exceeds `RATE_LIMIT_MAX_WAIT_S` or an upstream errors/times out, calls fail over cleanly along the configured fallback chain.
-
-### 3. API, Python SDK & Web Workbench (`server.py`, `client/`, `frontend/`)
-- **FastAPI Service (`src/compliance_agent/server.py`)**: Serves `/health`, `POST /v1/plan` (setting `X-Cache` and `X-Request-ID`), and `/v1/history` SQLite CRUD endpoints, plus compiled frontend static assets at `/`.
-- **Typed Python SDK (`client/`)**: Installable standalone package (`compliance-agent-client`) offering synchronous `ComplianceAgentClient` and async `AsyncComplianceAgentClient`, Pydantic models, automatic retry handling on transient/rate-limit responses, and typed exception classes (`BudgetExceededError`, `RateLimitedError`, `UpstreamTimeoutError`, etc.).
-- **Web Workbench (`frontend/`)**: React 19 + TypeScript + Tailwind CSS UI featuring a daylight paper palette with dark slate theme toggle, searchable saved-runs archive drawer, budget-cap presets, 4-stage pipeline status tracker, section-filtered assessment findings (`All`, `Compliance Plan`, `Prohibited`, `Open Questions`), expandable quote disclosures, and one-click Markdown export.
+- **Ingestion & Precedence (`ingest/`, `manifest.py`, `store.py`)**: Extracts PDF/DOCX pages with redline/footnote cleanup and Tesseract OCR, chunks by legal clauses, enforces `documents/manifest.yaml` precedence (`in_force`, `superseded`, `uncertain`, `AS_OF_DATE`), and indexes via local `BM25` + `BAAI/bge-base-en-v1.5` embeddings (`RRF` + optional Jina rerank).
+- **Pipeline & Verification (`agent.py`, `citations.py`)**: Expands 4–6 search queries -> retrieves up to 24k source chars -> drafts with surrogate `S#` source labels -> verifies verbatim quotes (`rapidfuzz >= 90`), checks claim support, re-queries tentative open questions, repairs actor mismatches, and filters gaps.
+- **Model Gateway & Cache (`providers/`, `response_cache.py`)**: Config-driven `openai` & `anthropic` routing via `config/models.yaml`, sliding-window 60s RPM/TPM limits (`ModelLimiter`), async USD budget reservation/settlement (`CostMeter`), automatic fallback, and SHA-256 single-flight response caching.
+- **Service, SDK & Web UI (`server.py`, `client/`, `frontend/`)**: FastAPI REST service with SQLite run archive (`/v1/history`), typed sync/async Python SDK, and a React + Tailwind workbench UI served at `/`.
 
 ---
 
-## Project Layout
+## Quick Start
 
-```text
-config/
-  models.yaml                 Model endpoints, pricing per 1M tokens, RPM/TPM limits, sampling params
-  selected.yaml               Active per-step model chains and fallbacks (written by optimize)
-docs/
-  architecture.md             Detailed architecture notes and diagrams
-  diagram/                    Excalidraw workflow & LLD diagrams (workflows.excalidraw, lld.excalidraw)
-  images/                     Rendered PNG previews (architecture.png, workflows.png, lld.png)
-documents/                    16 SEBI/NSE regulatory PDF & DOCX filings + manifest.yaml
-eval/
-  scenarios.jsonl             31 annotated evaluation scenarios with gold key points & evidence
-  run.py                      Shortcut runner forwarding to `compliance_agent.cli eval`
-optimize.py                   Top-level script wrapper for `compliance_agent.cli optimize`
-src/compliance_agent/
-  ingest/                     PDF/DOCX extractors, redline filter, OCR, clause chunker, embeddings
-  providers/                  HTTP adapters, sliding-window limiters, cost meter, fallback router
-  tuning/                     Budgeted search across model combinations (`optimize`)
-  agent.py                    Decompose -> retrieve -> draft -> 5-stage verification pipeline
-  benchmark.py                Retrieval, judged end-to-end, cache, and parallel load harness
-  citations.py                Deterministic verbatim quote matcher and page locator
-  cli.py                      Unified CLI (`ingest`, `ask`, `eval`, `optimize`, `load-bench`, ...)
-  manifest.py                 Document precedence graph and AS_OF_DATE resolution
-  reranker.py                 Optional Jina cross-encoder passage reranker
-  response_cache.py           Config-fingerprinted LRU/TTL cache with single-flight coalescing
-  run_history.py              SQLite persistence for web UI runs
-  server.py                   FastAPI service + error normalization + frontend static mount
-client/                       Installable sync & async Python SDK + unit tests
-frontend/                     React + Vite + Tailwind regulatory workbench UI
-tests/                        Backend, ingestion, gateway, precedence, eval, and contract tests
-```
-
----
-
-## Running the Service
-
-### 1. Docker Compose (One-Command Service)
+### Docker Compose
 
 ```bash
-cp .env.example .env          # Add at least one configured provider key (NVIDIA_API_KEY, GROQ_API_KEY, or ANTHROPIC_API_KEY)
-docker compose up --build     # Builds UI, ingests index, serves FastAPI + Web UI at http://localhost:8000
+cp .env.example .env          # add provider API key(s)
+docker compose up --build     # builds UI, ingests index, serves API + UI on http://localhost:8000
 ```
 
-Verify the running service:
-
 ```bash
-curl http://localhost:8000/health
-
 curl -X POST http://localhost:8000/v1/plan \
   -H "Content-Type: application/json" \
-  -d '{
-    "scenario": "A fintech app without SEBI registration wants to route client orders through one shared broker API key.",
-    "max_cost_usd": 0.05
-  }'
+  -d '{"scenario": "A fintech app without SEBI registration wants to route orders via one shared broker API key.", "max_cost_usd": 0.05}'
 ```
 
-### 2. Local Development (`uv`)
+### Local (`uv`)
 
-Prerequisites: Python `3.12+` (`<3.14`), [`uv`](https://docs.astral.sh/uv/), Node `20+` (if rebuilding the UI), and optional `tesseract-ocr` for image-based PDF fallback tests.
+Requires Python `3.12–3.13`, `uv`, Node `20+` (for UI builds), and optional `tesseract-ocr`.
 
 ```bash
-uv sync
-cp .env.example .env
-
-# Build local hybrid index (chunks + BAAI/bge-base-en-v1.5 embeddings)
+uv sync && cp .env.example .env
 uv run python -m compliance_agent.cli ingest
-
-# Run an interactive CLI query
-uv run python -m compliance_agent.cli ask \
-  "A stockbroker wants to let retail clients run their own Python strategies through its trading API." \
-  --show-sources
-
-# Launch FastAPI locally
+uv run python -m compliance_agent.cli ask "A broker wants to let retail clients run Python algos via API." --show-sources
 uv run uvicorn compliance_agent.server:app --host 0.0.0.0 --port 8000
 ```
 
-To build or run the frontend separately during development:
-
 ```bash
-(cd frontend && npm ci && npm run build)   # Emits frontend/dist for FastAPI static serving
-(cd frontend && npm run dev)                # Vite dev server on :5173 proxying /v1 & /health -> :8000
+(cd frontend && npm ci && npm run build)   # build Web UI for FastAPI static mount
 ```
 
 ---
 
-## Configuring Models & Cost Controls
+## Configuration
 
-1. Define model entries in [config/models.yaml](config/models.yaml):
-   Each entry specifies `id`, `api` (`openai` or `anthropic`), `base_url`, `api_key_env`, upstream `model`, `price_per_million_tokens` (`input` / `output`), and `limits` (`requests_per_minute`, `tokens_per_minute`).
-2. Supply keys via `.env` (models missing their environment key are ignored cleanly at startup).
-3. Configure limits and routing behavior via environment variables:
-   - `PER_REQUEST_CAP_USD` / `DEFAULT_MAX_COST_USD` (`auto` or fixed USD limit)
-   - `TOTAL_BUDGET_USD` (service-wide budget ceiling across concurrent requests)
-   - `RATE_LIMIT_MAX_WAIT_S` / `REQUEST_TIMEOUT_S` / `MAX_RETRIES`
-   - `SELECTED_CONFIG` (path to per-step overrides written by `optimize`, e.g., `config/selected.yaml`)
-   - `JUDGE_MODEL_ID` (judge model ID from `config/models.yaml` used by `eval` and `optimize`)
+- **Models (`config/models.yaml`)**: Configure OpenAI-compatible or Anthropic endpoints (`id`, `api`, `base_url`, `api_key_env`, `model`, `price_per_million_tokens`, `limits`). Models without their env key are skipped automatically.
+- **Spend & Limits (`.env`)**: Set `PER_REQUEST_CAP_USD`, `TOTAL_BUDGET_USD`, `RATE_LIMIT_MAX_WAIT_S`, `REQUEST_TIMEOUT_S`, `JUDGE_MODEL_ID`, and `SELECTED_CONFIG` (defaults to `config/selected.yaml`).
 
 ---
 
-## Evaluation, Tuning & Load Testing
+## Evaluation, Tuning & Load Bench
 
-The benchmark suite in `eval/scenarios.jsonl` contains **31 scenarios** spanning `plan` (`10`), `not_allowed` (`12`), `amended` (`9`), `unsettled` (`5`), and held-out (`6`) cases. It measures retrieval source/evidence recall, key-point coverage, forbidden-claim rate, hallucination rate, open-question handling, USD cost per answer, and p50/p95 latency.
+`eval/scenarios.jsonl` contains **31 scenarios** across `plan`, `not_allowed`, `amended`, `unsettled`, and held-out cases.
 
 ```bash
-# Score retrieval across all 31 scenarios
-uv run python -m compliance_agent.cli eval --retrieval-only --label retrieval-check
+# Retrieval recall across all scenarios
+uv run python -m compliance_agent.cli eval --retrieval-only --label ret
 
-# Run full end-to-end judged evaluation (uses JUDGE_MODEL_ID from .env or --judge)
-uv run python -m compliance_agent.cli eval --label full-run --judge gpt-oss-120b
+# Full judged evaluation (uses JUDGE_MODEL_ID or --judge)
+uv run python -m compliance_agent.cli eval --label run --judge gpt-oss-120b
 
-# Search cheapest model combination per step under a search budget
-uv run python -m compliance_agent.cli optimize \
-  --eval eval/scenarios.jsonl \
-  --min-quality 0.8 \
-  --budget-usd 5
+# Search cheapest model chain per step -> writes config/selected.yaml & reports/optimize.csv
+uv run python -m compliance_agent.cli optimize --eval eval/scenarios.jsonl --min-quality 0.8 --budget-usd 5
 
-# Benchmark >=25 concurrent requests through the router & cache
+# 25+ parallel load & cache benchmarks
 uv run python -m compliance_agent.cli load-bench --concurrency 25 --primary nemotron-super --fallback nemotron-nano
 uv run python -m compliance_agent.cli cache-bench --concurrency 25
 ```
 
-`optimize` writes the selected model mapping to `config/selected.yaml` and every evaluated combination to `reports/optimize.csv`.
-
 ---
 
-## Python Client SDK (`client/`)
+## Python SDK & API
 
 ```bash
 pip install ./client
 ```
 
 ```python
-from compliance_agent_client import (
-    AsyncComplianceAgentClient,
-    ComplianceAgentClient,
-    PlanRequest,
-)
-
-req = PlanRequest(
-    scenario="A broker wants to let retail clients run self-written Python algos over its API.",
-    max_cost_usd=0.05,
-)
+from compliance_agent_client import ComplianceAgentClient, PlanRequest
 
 with ComplianceAgentClient("http://localhost:8000") as client:
-    plan = client.plan(req)
-
-async with AsyncComplianceAgentClient("http://localhost:8000") as client:
-    plan = await client.plan(req)
+    res = client.plan(PlanRequest(scenario="A broker wants to let retail clients run algos via API.", max_cost_usd=0.05))
 ```
 
----
-
-## API Reference
+*(Also exposes `AsyncComplianceAgentClient`, retries, and typed exceptions in `compliance_agent_client.exceptions`.)*
 
 - **`GET /health`** -> `{"status": "ok"}`
-- **`POST /v1/plan`**
-  - Request: `{"scenario": "...", "max_cost_usd": 0.05}` (`max_cost_usd` optional)
-  - Response `200`: `plan`, `not_allowed`, `open_questions`, and `usage` (`cost_usd`, `input_tokens`, `output_tokens`, `latency_ms`, `models`), with `X-Cache` and `X-Request-ID` headers.
-- **`GET /v1/history`**, **`POST /v1/history`**, **`GET /v1/history/{id}`**, **`DELETE /v1/history/{id}`** -> SQLite history store endpoints used by the web workbench.
-- **Errors**: Consistent JSON envelope `{"error": {"type": "...", "message": "..."}}` (`422` `invalid_request`, `402` `budget_exceeded`, `429` `rate_limited`, `502` `upstream_error` / `upstream_rejected` / `model_output_invalid`, `503` `service_unavailable`, `504` `upstream_timeout`).
+- **`POST /v1/plan`** -> accepts `{"scenario", "max_cost_usd"}`, returns `plan`, `not_allowed`, `open_questions`, `usage` (`X-Cache`, `X-Request-ID`); errors return `{"error": {"type", "message"}}`.
+- **`/v1/history`** (`GET`, `POST`, `GET /{id}`, `DELETE /{id}`) -> saved Web UI runs in SQLite.
 
 ---
 
-## Verification & Tests
+## Tests
 
 ```bash
-# Backend unit, gateway, precedence, eval-set, and API tests
-uv run pytest
-
-# Install SDK and run client tests
-pip install ./client
-pytest client/tests
-
-# Frontend lint, unit tests, and production bundle
-(cd frontend && npm run lint && npm test && npm run build)
+uv run pytest                                                    # backend & API suites
+pip install ./client && pytest client/tests                      # Python SDK suite
+(cd frontend && npm run lint && npm test && npm run build)       # frontend lint, Vitest & bundle
 ```

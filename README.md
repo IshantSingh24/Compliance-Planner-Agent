@@ -54,7 +54,8 @@ uv run uvicorn compliance_agent.server:app --host 0.0.0.0 --port 8000
 ## Configuration
 
 - **Models (`config/models.yaml`)**: Configure OpenAI-compatible or Anthropic endpoints (`id`, `api`, `base_url`, `api_key_env`, `model`, `price_per_million_tokens`, `limits`). Models without their env key are skipped automatically.
-- **Spend & Limits (`.env`)**: Set `PER_REQUEST_CAP_USD`, `TOTAL_BUDGET_USD`, `RATE_LIMIT_MAX_WAIT_S`, `REQUEST_TIMEOUT_S`, `JUDGE_MODEL_ID`, and `SELECTED_CONFIG` (defaults to `config/selected.yaml`).
+- **Spend, Limits & Dates (`.env`)**: Set `PER_REQUEST_CAP_USD`, `TOTAL_BUDGET_USD`, `RATE_LIMIT_MAX_WAIT_S`, `REQUEST_TIMEOUT_S`, `JUDGE_MODEL_ID`, `SELECTED_CONFIG` (defaults to `config/selected.yaml`), and `AS_OF_DATE` (`YYYY-MM-DD`, defaults to today for [manifest.yaml](documents/manifest.yaml) precedence).
+- **Precedence & Page Numbers**: Active circulars override superseded ones (`in_force` / `superseded` / `uncertain` for redlined Draft 16, plus `subordinate_to` and `reproduces` links in `documents/manifest.yaml`). PDF citations use 1-based PDF pages; `.docx` annexures use sequential 1-based page numbers split on Word rendered/explicit page breaks.
 
 ---
 
@@ -66,16 +67,18 @@ uv run uvicorn compliance_agent.server:app --host 0.0.0.0 --port 8000
 # Retrieval recall across all scenarios
 uv run python -m compliance_agent.cli eval --retrieval-only --label ret
 
-# Full judged evaluation (uses JUDGE_MODEL_ID or --judge)
-uv run python -m compliance_agent.cli eval --label run --judge gpt-oss-120b
+# Full judged evaluation (uses JUDGE_MODEL_ID or --judge; `python -m eval.run` also works)
+uv run python -m eval.run --label run --judge gpt-oss-120b
 
 # Search cheapest model chain per step -> writes config/selected.yaml & reports/optimize.csv
-uv run python -m compliance_agent.cli optimize --eval eval/scenarios.jsonl --min-quality 0.8 --budget-usd 5
+uv run python -m optimize --eval eval/scenarios.jsonl --min-quality 0.8 --budget-usd 5
 
 # 25+ parallel load & cache benchmarks
 uv run python -m compliance_agent.cli load-bench --concurrency 25 --primary nemotron-super --fallback nemotron-nano
 uv run python -m compliance_agent.cli cache-bench --concurrency 25
 ```
+
+- **Metrics**: `accuracy` combines judge-verified `key_points` coverage, required section/behavior flags, and penalties for `must_not_include` / `must_not_rely_on` violations; `hallucination_rate` is the fraction of final claims whose quote fails fuzzy/support checks; optimizer quality is `quality = accuracy * (1 - hallucination_rate)`; `cost_per_answer_usd` and `p50`/`p95` latency come from settled gateway telemetry.
 
 ---
 
@@ -95,15 +98,27 @@ with ComplianceAgentClient("http://localhost:8000") as client:
 *(Also exposes `AsyncComplianceAgentClient`, retries, and typed exceptions in `compliance_agent_client.exceptions`.)*
 
 - **`GET /health`** -> `{"status": "ok"}`
-- **`POST /v1/plan`** -> accepts `{"scenario", "max_cost_usd"}`, returns `plan`, `not_allowed`, `open_questions`, `usage` (`X-Cache`, `X-Request-ID`); errors return `{"error": {"type", "message"}}`.
+- **`GET /v1/models`** -> loaded model metadata, `usable` key status, and active `understand`/`draft`/`verify` model chains (never exposes secret values).
+- **`POST /v1/plan`** -> accepts `{"scenario", "max_cost_usd"}`, returns `plan`, `not_allowed`, `open_questions`, `usage` (`X-Cache`, `X-Request-ID`).
 - **`/v1/history`** (`GET`, `POST`, `GET /{id}`, `DELETE /{id}`) -> saved Web UI runs in SQLite.
+- **Error Responses**: All errors return `{"error": {"type", "message"}}` (`422` `invalid_request`, `402` `budget_exceeded`, `429` `rate_limited`, `502` `upstream_error` / `upstream_rejected` / `model_output_invalid`, `503` `service_unavailable`, `504` `upstream_timeout`, `500` `internal_error`).
 
 ---
 
 ## Tests
 
 ```bash
-uv run pytest                                                    # backend & API suites
+docker compose run --rm planner pytest                             # full backend & OCR tests in Docker
+uv run pytest                                                    # local backend & API suites
 pip install ./client && pytest client/tests                      # Python SDK suite
 (cd frontend && npm run lint && npm test && npm run build)       # frontend lint, Vitest & bundle
 ```
+
+---
+
+## Troubleshooting
+
+- **OCR test fails locally**: Install `tesseract-ocr` on the host, or run `docker compose run --rm planner pytest` where Tesseract is pre-installed.
+- **Service starts but `/v1/plan` returns `503 service_unavailable`**: No configured model has its API key set in `.env`; add at least one key and retry.
+- **Frequent fallback to weaker models or `429`**: Increase `RATE_LIMIT_MAX_WAIT_S` (e.g. `60`) in `.env` so requests wait for primary capacity rather than switching immediately.
+- **Swapped `config/models.yaml` entries**: Re-run `python -m optimize` so `config/selected.yaml` matches the current registry (stale selections log a warning and fall back to default chains).

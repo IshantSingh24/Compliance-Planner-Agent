@@ -42,8 +42,11 @@ UNDERSTAND_TIME_SHARE = 0.2
 PER_QUERY_K = 80
 RETRIEVE_RRF_K = 15
 SCENARIO_QUERY_WEIGHT = 1.5
+TOP_QUERY_HIT_BOOST = 0.15
 MAX_SOURCES = 40
 SOURCE_CHAR_BUDGET = 24_000
+MAX_CHUNKS_PER_DOC_PASS1 = 10
+SUPPORT_CTX_CHAR_BUDGET = 7_500
 PASSAGE_HEADER_EXTRA_CHARS = 160
 
 DECOMPOSE_MAX_TOKENS = 1024
@@ -63,11 +66,14 @@ algorithmic trading, API trading, algo providers, research analysts and stock br
 
 Given a business scenario, write 4 to 6 short, focused search queries (each 4 to 8 words; no long \
 keyword lists) that together find every rule deciding whether and how the scenario can be done. Cover \
-as applicable:
-- each actor's registration, empanelment or exemption, and with whom
-- thresholds and limits that apply, on both sides
-- technical, hosting and identification controls
-- prohibitions, penalties, and documents that amend or supersede others
+ONLY topics relevant to the scenario (do not spend query slots on order-type bans unless order \
+execution is involved, and cover white-box vs black-box / Research Analyst registration whenever \
+algos are developed or offered), including as applicable:
+- each actor's registration, empanelment or exemption (e.g. already empanelled vs trading member in-house vs new provider), registration documents (auditor report certificate strategy RMS write-up), and turnaround time (TAT)
+- developer route, strategy category (white-box execution vs black-box / Research Analyst registration), and monthly mock trading rules or exemptions
+- thresholds and limits on both sides, order type bans (market orders, IOC, commodity segment, market price protection limit price), and penalties or caps
+- technical, hosting (broker server vs client static IP) and identification controls, plus static IP sharing (family definition) and update limits
+- prohibitions, nearest compliant alternatives, and documents that amend or supersede others
 
 Return only JSON: {"queries": ["...", "..."]}"""
 
@@ -90,27 +96,43 @@ scenario asks or hinges on, put it in open_questions instead of guessing.
 under that [S#] header. Never quote the header line itself.
 3. Precedence: a superseding or amending document prevails over the document it amends; a FAQ \
 is lower authority than the circulars; regulations prevail over circulars. Never state that a \
-superseded document is in force, even if another source quotes it. Inside one document, an \
-operative clause that was updated prevails over template or annexure wording that was not. In \
-"why", name the prevailing document and the earlier one it overrides.
-4. plan: the concrete steps and conditions needed to do the scenario compliantly. Put first the \
-requirements that decide it: who must register or be empanelled, and with whom; eligibility \
-criteria; both sides of any threshold or distinction the sources draw, with its number; dates, \
-penalties and caps (check [TABLES] passages too); identifiers and codes exactly as the sources \
-give them; where systems must be hosted; which party is principal and which is agent; and \
-exemptions with their stated reason.
+superseded document is in force, even if another source quotes it. Inside one omnibus master \
+circular or consolidated document, updated operative body clauses (such as numbered fee or \
+conduct clauses) prevail over older un-updated sample client terms, MITC, or annexure templates \
+when their periods or limits differ. In "why", name the prevailing document and the earlier one \
+it overrides.
+4. plan: the concrete steps and conditions needed to do the scenario compliantly. Keep each plan step \
+atomic (one specific requirement, distinction, or exception per step, citing the exact source(s) \
+that establish it) rather than bundling unrelated requirements or actors into one step. Put first \
+the requirements that decide it: who must register or be empanelled (or is exempt from empanelment), \
+and with whom; eligibility criteria and required registration documents (including auditor report, \
+auditor certificate, strategy/RMS write-up, and black-box Research Analyst registration when \
+applicable); both sides of any threshold or distinction the sources draw, with its exact number; \
+turnaround times (TAT) and milestones; monthly mock/simulation session obligations and exclusions; \
+penalties and caps (check [TABLES] passages too); identifiers and digit codes in full (such as full Algo ID and NNF ID field values); where systems \
+must be hosted; which party is principal and which is agent; and exemptions with their stated \
+reason.
 Apply each rule only to the actor and the section it is written for. A rule written for one kind \
 of entity (for example a client writing its own algo) does not carry over to another (for example \
-the users of a provider's product), even when the wording looks general.
-5. not_allowed: anything in the scenario the rules forbid, with the penalties or caps the sources \
-state and the nearest allowed alternative the sources support.
+the users of a provider's product), even when the wording looks general. Never invent conditional \
+loopholes that contradict the scenario's stated parties (for instance, do not say a friend or general \
+subscriber may use an investor's algo or static IP 'if they are family / tech-savvy').
+5. not_allowed: anything in the scenario the rules forbid (including the scenario's specific actor \
+such as a non-family friend or unempanelled app), always including every monetary penalty, cap, \
+escalation, or suspension/revocation of empanelment or registration the sources state (check [TABLES] \
+too), plus the nearest allowed alternative the sources support.
 6. open_questions: only points the scenario asks about or depends on that the sources leave \
 unstated. Never infer "no fee", "not allowed", "allowed" or "lapses" from silence: if the scenario \
 asks about it and no source states it, state the rule the sources do give and raise the point \
-here. Do not ask about details the scenario did not ask for (forms, referenced annexures, other \
-circulars). Never list as open a point a source states, and never question a rule or number in \
-the plan. In why_unclear, say what the sources state and what they leave out. Return [] if \
-everything is settled.
+here. If the scenario hinges on a novel tool, technology, or product model (e.g. AI-generated code \
+or copy-trading) that no source defines or addresses, do NOT claim in plan or not_allowed that the \
+documents forbid or disqualify it; instead state only the general rule from the sources and put \
+whether or how the novel case satisfies it in open_questions. If a multi-part question settles one \
+part (e.g. timeline) while leaving another unstated (e.g. regulatory fee or approval timeline), \
+answer the settled part and put the unstated part in open_questions. Do not ask about details the \
+scenario did not ask for (forms, referenced annexures, other circulars). Never list as open a point \
+a source states, and never question a rule or number in the plan. In why_unclear, say what the \
+sources state and what they leave out. Return [] if everything is settled.
 
 Return only JSON with this shape:
 {"plan": [{"step": "...", "why": "...", "citations": [{"source": "S1", "quote": "..."}]}],
@@ -119,14 +141,18 @@ Return only JSON with this shape:
 
 
 SUPPORT_SYSTEM = """You check a compliance answer against its sources. For each numbered claim you \
-get the claim and the exact text quoted from the cited document (with document, page, and optional \
-section heading). Decide whether the quoted text supports the claim: it must state it or directly \
-imply it for the same actor and section. A claim that contrasts the rule with what the scenario \
-proposes is supported when the rule itself comes from the quote.
-Reject (supported=false) when the quote is on a different topic, applies a rule to a different \
-actor or section than it is written for, relies on a superseded document, infers a fee, \
-prohibition, permission or consequence from silence, or adds numbers, dates or time limits the \
-quote does not state.
+get the claim, the exact text quoted from the cited document (with document, page, and optional \
+section heading), and surrounding excerpt context from that passage when available. Decide whether \
+the cited quote and passage context support the claim: they must state it or directly imply it for \
+the same actor and section. Accept clear paraphrases (such as "excluded" for "not required to \
+participate") when grounded in the quoted text or context. Note that an in-force document citing an \
+older circular reference inside its own text is still valid support unless the cited document itself \
+is marked superseded. A claim that contrasts the rule with what the scenario proposes is supported \
+when the rule itself comes from the quote.
+Reject (supported=false) when the quote and context are on a different topic, apply a rule to a \
+different actor or section than it is written for, rely on a document explicitly marked superseded, \
+infer a fee, prohibition, permission or consequence from silence, or add numbers, dates or time \
+limits the source does not state.
 Return only JSON: {"results": [{"id": 1, "supported": true}, ...]}"""
 
 RESOLVE_SYSTEM = """You check open questions from a compliance answer against passages of Indian \
@@ -151,19 +177,22 @@ contradict each other on something the scenario needs. You get the scenario, the
 not-allowed items, and the numbered open questions with the reason each was raised.
 
 Give each question one type:
-- gap: the rules are silent or contradict each other on a requirement the scenario needs, and the \
-answer cannot be completed without it.
+- gap: the rules are silent or contradict each other on a requirement the scenario needs, \
+including whether a novel tool, technology, or product model in the scenario (for example AI-generated \
+code or copy-trading) meets a regulatory definition or category when the rules neither address nor \
+classify that case.
 - answered: the plan, the not-allowed items or the stated reason already give the answer.
 - reference: it asks for the contents of a form, annexure, format, checklist or other document the \
 rules point to; the requirement (use or follow that document) is already the answer.
 - delegated: the rules say who sets the value or decides the detail (for example a broker's own \
 limits, or a figure an exchange publishes or a regulator prescribes from time to time).
-- scenario_fact: it turns on a fact about the people or business in the scenario, not on what the \
-rules say; the answer should state the rule for each case instead.
+- scenario_fact: it turns on an unstated fact about the people or business while the legal rules for \
+each case are clear; do NOT use scenario_fact when the scenario already states the setup (such as \
+using an AI tool or third-party app) and the gap is how the rules classify it.
 - commercial: business terms between the parties that no rule fixes.
-A question asking for more detail than the rules give about a requirement they do state (its exact \
-process, timeline, evidence, definition, format or list of criteria) is reference or delegated, not gap.
-Choose gap only when none of the other types fits.
+A question asking for more detail than the rules give about a requirement they explicitly cover \
+(its exact form field, format, procedural detail, or sub-checklist) is reference or delegated, not \
+gap. Choose gap when the legal outcome depends on an unstated rule or unaddressed classification.
 
 Return only JSON: {"results": [{"id": 1, "type": "gap"}, ...]}"""
 
@@ -185,7 +214,7 @@ def _passage_names_subject(subject: str, question: str, passage: str) -> bool:
     return hits >= max(1, (len(tokens) + 1) // 2)
 
 
-RESOLVE_PASSAGES = 6
+RESOLVE_PASSAGES = 4
 
 NO_SUPPORTED_PLAN = OpenQuestion(
     question="Can a compliant plan for this scenario be established from the documents?",
@@ -274,7 +303,7 @@ class ComplianceAgent:
         self._draft_input_tokens = worst_tokens(
             len(PLAN_SYSTEM) + MAX_SCENARIO_CHARS + SOURCE_CHAR_BUDGET + max_hdr_chars * max_sources + 100
         )
-        self._support_input_tokens = worst_tokens(len(SUPPORT_SYSTEM)) + DRAFT_MAX_TOKENS
+        self._support_input_tokens = worst_tokens(len(SUPPORT_SYSTEM) + SUPPORT_CTX_CHAR_BUDGET) + DRAFT_MAX_TOKENS
         self._resolve_input_tokens = worst_tokens(len(RESOLVE_SYSTEM) + SOURCE_CHAR_BUDGET)
         self._filter_input_tokens = worst_tokens(len(OPEN_FILTER_SYSTEM) + MAX_SCENARIO_CHARS) + DRAFT_MAX_TOKENS
         self._page_chunks: dict[tuple[str, int], list[TextPassage]] | None = None
@@ -286,7 +315,15 @@ class ComplianceAgent:
                     step: [[m.id, m.api, m.base_url, m.model, m.sampling(), m.extra_body] for m in router.chain(step)]
                     for step in STEPS
                 },
-                "retrieval": [PER_QUERY_K, RETRIEVE_RRF_K, SCENARIO_QUERY_WEIGHT, max_sources, SOURCE_CHAR_BUDGET],
+                "retrieval": [
+                    PER_QUERY_K,
+                    RETRIEVE_RRF_K,
+                    SCENARIO_QUERY_WEIGHT,
+                    TOP_QUERY_HIT_BOOST,
+                    max_sources,
+                    SOURCE_CHAR_BUDGET,
+                    MAX_CHUNKS_PER_DOC_PASS1,
+                ],
                 "rerank": [reranker.cfg.model, reranker.cfg.base_url, reranker.cfg.pool_k] if self._reranker else None,
                 "index": getattr(store, "fingerprint", None),
                 "manifest": [manifest.as_of, hashlib.sha256(repr(sorted(manifest.docs.items())).encode()).hexdigest()],
@@ -445,11 +482,24 @@ class ComplianceAgent:
         picked = self._pack_sources(pool[idx] for idx in ranking.order)
         return sorted(picked, key=lambda item: self._manifest.uncertain(item.doc))
 
-    def _pack_sources(self, candidates: Iterable[TextPassage]) -> list[TextPassage]:
-        """Select up to `self._max_sources` passages fitting within `SOURCE_CHAR_BUDGET`."""
+    def _pack_sources(self, candidates: Iterable[TextPassage], max_per_doc: int | None = None) -> list[TextPassage]:
+        """Select up to `self._max_sources` passages fitting within `SOURCE_CHAR_BUDGET` with optional pass-1 per-doc diversity."""
         picked: list[TextPassage] = []
+        overflow: list[TextPassage] = []
+        doc_counts: dict[str, int] = {}
         used_chars = 0
         for item in candidates:
+            if len(picked) >= self._max_sources:
+                break
+            if max_per_doc is not None and doc_counts.get(item.doc, 0) >= max_per_doc:
+                overflow.append(item)
+                continue
+            if used_chars + len(item.text) > SOURCE_CHAR_BUDGET:
+                continue
+            picked.append(item)
+            doc_counts[item.doc] = doc_counts.get(item.doc, 0) + 1
+            used_chars += len(item.text)
+        for item in overflow:
             if len(picked) >= self._max_sources:
                 break
             if used_chars + len(item.text) > SOURCE_CHAR_BUDGET:
@@ -465,10 +515,11 @@ class ComplianceAgent:
         for q_idx, query in enumerate(queries):
             weight = SCENARIO_QUERY_WEIGHT if q_idx == 0 else 1.0
             for rank, item in enumerate(self._store.search(query, self._allowed_docs, k=PER_QUERY_K)):
-                rrf_scores[item.id] = rrf_scores.get(item.id, 0.0) + weight / (RETRIEVE_RRF_K + rank + 1)
+                bonus = (TOP_QUERY_HIT_BOOST / (rank + 1)) if rank < 3 else 0.0
+                rrf_scores[item.id] = rrf_scores.get(item.id, 0.0) + weight / (RETRIEVE_RRF_K + rank + 1) + bonus
                 passages_by_id[item.id] = item
         ordered = sorted(passages_by_id.values(), key=lambda item: (self._manifest.uncertain(item.doc), -rrf_scores[item.id]))
-        return self._pack_sources(ordered)
+        return self._pack_sources(ordered, max_per_doc=MAX_CHUNKS_PER_DOC_PASS1)
 
     def _passage_header(self, label: str, passage: TextPassage) -> str:
         page_str = f"pages {passage.page}-{passage.pages[-1]}" if passage.page_starts else f"page {passage.page}"
@@ -568,13 +619,30 @@ class ComplianceAgent:
             return list(plan), list(not_allowed), []
 
         formatted_claims: list[str] = []
+        ctx_chars_used = 0
         for idx, (claim_txt, cits) in enumerate(claims, start=1):
             refs: list[str] = []
+            ctx_notes: list[str] = []
+            seen_chunks: set[str] = set()
             for cit in cits:
                 passage = self._chunk_for_citation(cit, sources)
                 sec = f", section: {passage.heading}" if passage is not None and passage.heading else ""
                 refs.append(f'"{cit.quote}" ({cit.document}, p.{cit.page}{sec})')
-            formatted_claims.append(f"{idx}. CLAIM: {claim_txt}\n   QUOTED: " + " | ".join(refs))
+                if passage is not None and passage.id not in seen_chunks and ctx_chars_used < SUPPORT_CTX_CHAR_BUDGET:
+                    seen_chunks.add(passage.id)
+                    body = " ".join(passage.text.split())
+                    if len(body) > len(cit.quote) + 40:
+                        pos = body.lower().find(cit.quote.lower()[:40])
+                        lo = max(0, (pos if pos >= 0 else 0) - 140)
+                        hi = min(len(body), lo + 380)
+                        snippet = f"[{passage.doc} p.{passage.page}] {body[lo:hi]}"
+                        if ctx_chars_used + len(snippet) <= SUPPORT_CTX_CHAR_BUDGET:
+                            ctx_notes.append(snippet)
+                            ctx_chars_used += len(snippet)
+            entry = f"{idx}. CLAIM: {claim_txt}\n   QUOTED: " + " | ".join(refs)
+            if ctx_notes:
+                entry += "\n   CONTEXT: " + " || ".join(ctx_notes)
+            formatted_claims.append(entry)
         payload_txt = "\n\n".join(formatted_claims)
 
         try:
@@ -866,7 +934,7 @@ def chains_for_steps(
     model_ids = [m.id for m in models]
     if model_id and model_id not in model_ids:
         raise ValueError(f"MODEL_ID={model_id!r} is not in models.yaml ({sorted(model_ids)})")
-    if selected:
+    if selected and not model_id:
         steps = {STEP_ALIASES.get(k, k): v for k, v in (selected.get("steps") or {}).items()}
         fallbacks = {STEP_ALIASES.get(k, k): v or [] for k, v in (selected.get("fallbacks") or {}).items()}
         missing = set(STEPS) - set(steps)

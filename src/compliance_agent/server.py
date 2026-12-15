@@ -141,6 +141,36 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/v1/models")
+def list_models(request: Request) -> dict[str, object]:
+    """List loaded model metadata and active per-step fallback chains without leaking keys."""
+    agent = request.app.state.agent
+    router = getattr(agent, "_router", None)
+    models: list[dict[str, object]] = []
+    if router is not None:
+        for spec in router.models.values():
+            models.append(
+                {
+                    "id": spec.id,
+                    "api": spec.api,
+                    "base_url": spec.base_url,
+                    "model": spec.model,
+                    "usable": router.usable(spec),
+                    "price_per_million_tokens": {
+                        "input": spec.price_input_per_m,
+                        "output": spec.price_output_per_m,
+                    },
+                    "limits": {
+                        "requests_per_minute": spec.requests_per_minute,
+                        "tokens_per_minute": spec.tokens_per_minute,
+                    },
+                }
+            )
+    step_alias = {"decompose": "understand", "plan": "draft", "verify": "verify"}
+    steps = {step_alias.get(step, step): list(chain) for step, chain in getattr(agent, "chains", {}).items()}
+    return {"steps": steps, "models": models}
+
+
 @app.post("/v1/plan", response_model=PlanResponse)
 async def plan(req: PlanRequest, request: Request, response: Response) -> PlanResponse:
     agent = request.app.state.agent

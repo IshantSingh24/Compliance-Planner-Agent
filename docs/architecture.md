@@ -4,6 +4,13 @@ Compliance Planner Agent processes Indian securities and algorithmic-trading com
 
 ![Pipeline architecture](images/architecture.png)
 
+## Diagrams (Excalidraw + Rendered Previews)
+
+- **System Workflows** ([Excalidraw source](diagram/workflows.excalidraw)):
+  ![System workflows](images/workflows.png)
+- **Low-Level Design (LLD)** ([Excalidraw source](diagram/lld.excalidraw)):
+  ![Low-level design](images/lld.png)
+
 ## 1. Ingestion and Precedence
 
 - **Corpus manifest (`documents/manifest.yaml`)**: tracks issuance dates, `in_force` / `superseded` / `uncertain` states, `amended_by` scopes, `subordinate_to` relationships, and consolidated `reproduces` chains.

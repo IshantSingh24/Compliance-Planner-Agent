@@ -15,6 +15,10 @@ Structured compliance planning engine for Indian algorithmic-trading and researc
 
 ## Request Execution Flow
 
+`POST /v1/plan` execution and background workflows (`docs/diagram/workflows.excalidraw`):
+
+![System Workflows](docs/images/workflows.png)
+
 ```text
 Client (Web UI / SDK / REST)
    │
@@ -40,6 +44,10 @@ Exact-Match LRU Cache + Single-Flight Coalescing (SHA-256)
 
 ## System Architecture
 
+![Low-Level Design](docs/images/lld.png)
+
+*Editable Excalidraw sources live in [docs/diagram/workflows.excalidraw](docs/diagram/workflows.excalidraw) and [docs/diagram/lld.excalidraw](docs/diagram/lld.excalidraw).*
+
 ### 1. Document Registry & Ingestion (`documents/`, `src/compliance_agent/ingest/`, `store.py`)
 - **`manifest.py`**: Loads `documents/manifest.yaml`, propagates post-publication amendments onto consolidated circulars, hides future/superseded filings from retrieval, and attaches provenance notes describing which prevailing circular governs conflicts.
 - **`pdf_reader.py`, `docx_reader.py`, `redlines.py`, `ocr.py`**: Preserves page indices, ignores deleted strikethrough spans and footnote clutter in amended PDFs, runs OCR on embedded scanned tables/images when selectable text is empty, and appends structured `[TABLES]` blocks.
@@ -63,6 +71,10 @@ Exact-Match LRU Cache + Single-Flight Coalescing (SHA-256)
 config/
   models.yaml                 Model endpoints, pricing per 1M tokens, RPM/TPM limits, sampling params
   selected.yaml               Active per-step model chains and fallbacks (written by optimize)
+docs/
+  architecture.md             Detailed architecture notes and diagrams
+  diagram/                    Excalidraw workflow & LLD diagrams (workflows.excalidraw, lld.excalidraw)
+  images/                     Rendered PNG previews (architecture.png, workflows.png, lld.png)
 documents/                    16 SEBI/NSE regulatory PDF & DOCX filings + manifest.yaml
 eval/
   scenarios.jsonl             31 annotated evaluation scenarios with gold key points & evidence

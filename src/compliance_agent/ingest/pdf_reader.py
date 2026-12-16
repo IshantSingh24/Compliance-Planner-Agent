@@ -1,4 +1,7 @@
 from collections import Counter
+import concurrent.futures
+import multiprocessing
+import os
 import pathlib
 import re
 
@@ -122,7 +125,52 @@ def _extract_single_pdf_page(page: pymupdf.Page, page_no: int, body_size: float 
     )
 
 
+def _init_pdf_worker() -> None:
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+
+def _extract_pdf_slice(args: tuple[str, int, int, float]) -> list[ExtractedPage]:
+    path_str, start_idx, end_idx, body_size = args
+    pdf_doc = pymupdf.open(path_str)
+    try:
+        return [_extract_single_pdf_page(pdf_doc[idx], idx + 1, body_size) for idx in range(start_idx, end_idx)]
+    finally:
+        pdf_doc.close()
+
+
 def extract_pdf_pages(path: pathlib.Path) -> list[ExtractedPage]:
     pdf_doc = pymupdf.open(path)
-    body_size = document_body_size(pdf_doc)
-    return [_extract_single_pdf_page(pdf_doc[idx], idx + 1, body_size) for idx in range(len(pdf_doc))]
+    try:
+        total_pages = len(pdf_doc)
+        body_size = document_body_size(pdf_doc)
+        workers = min(4, max(1, (os.cpu_count() or 2) // 2))
+        if total_pages < 16 or workers <= 1:
+            return [_extract_single_pdf_page(pdf_doc[idx], idx + 1, body_size) for idx in range(total_pages)]
+    finally:
+        if "total_pages" in locals() and total_pages >= 16 and workers > 1:
+            pdf_doc.close()
+
+    # Keep large-PDF parallel workers closed in the parent handle and fall back cleanly if pools are disallowed.
+    batch = 12
+    tasks = [
+        (str(path), start, min(start + batch, total_pages), body_size)
+        for start in range(0, total_pages, batch)
+    ]
+    try:
+        ctx = multiprocessing.get_context("spawn")
+        pages: list[ExtractedPage] = []
+        with concurrent.futures.ProcessPoolExecutor(
+            max_workers=workers,
+            mp_context=ctx,
+            initializer=_init_pdf_worker,
+        ) as pool:
+            for chunk in pool.map(_extract_pdf_slice, tasks):
+                pages.extend(chunk)
+        return pages
+    except (PermissionError, OSError, BrokenPipeError):
+        pdf_doc = pymupdf.open(path)
+        try:
+            return [_extract_single_pdf_page(pdf_doc[idx], idx + 1, body_size) for idx in range(total_pages)]
+        finally:
+            pdf_doc.close()

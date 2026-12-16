@@ -199,7 +199,126 @@ def extract_passages(docs_dir: pathlib.Path, manifest: RuleManifest) -> list[Tex
     return all_passages
 
 
-def write_store(out_dir: pathlib.Path, passages: list[TextPassage], vectors: np.ndarray, embedding_model: str) -> None:
+_INDEX_FORMAT_VERSION = "2"
+
+
+def _current_ocr_engine() -> str:
+    import shutil
+
+    return "tesseract" if shutil.which("tesseract") is not None else "none"
+
+
+def _manifest_digest(docs_dir: pathlib.Path, manifest: RuleManifest) -> str:
+    hasher = hashlib.sha256()
+    manifest_file = docs_dir / "manifest.yaml"
+    if manifest_file.is_file():
+        hasher.update(manifest_file.read_bytes())
+    else:
+        for fn in sorted(manifest.docs):
+            entry = manifest.docs[fn]
+            hasher.update(f"{fn}:{entry.status}:{entry.date}:{entry.amended_by}:{entry.subordinate_to}\x00".encode())
+    return hasher.hexdigest()
+
+
+def corpus_fingerprint(docs_dir: pathlib.Path, manifest: RuleManifest, embedding_model: str) -> str:
+    """Compute a deterministic digest of the corpus files, manifest rules, and embedder name."""
+    hasher = hashlib.sha256()
+    hasher.update(f"fmt={_INDEX_FORMAT_VERSION}\x00model={embedding_model}\x00".encode())
+    hasher.update(b"manifest\x00" + _manifest_digest(docs_dir, manifest).encode() + b"\x00")
+    for fn in sorted(manifest.docs):
+        doc_path = docs_dir / fn
+        hasher.update(fn.encode("utf-8") + b"\x00")
+        with doc_path.open("rb") as fp:
+            while block := fp.read(65536):
+                hasher.update(block)
+    return hasher.hexdigest()
+
+
+def _reuse_unchanged_vectors(
+    out_dir: pathlib.Path,
+    target_texts: list[str],
+    manifest: RuleManifest,
+    manifest_sha256: str,
+    embedder: PassageEmbedder,
+) -> np.ndarray:
+    chunks_path = out_dir / "chunks.jsonl"
+    vectors_path = out_dir / "embeddings.npy"
+    meta_path = out_dir / "meta.json"
+    cached_vecs: dict[str, np.ndarray] = {}
+    if chunks_path.is_file() and vectors_path.is_file() and meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            if (
+                meta.get("embedding_model") == embedder.model_name
+                and meta.get("manifest_sha256") in (None, manifest_sha256)
+            ):
+                old_passages = [_passage_from_json(json.loads(ln)) for ln in chunks_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                old_matrix = np.load(vectors_path, mmap_mode="r")
+                if old_matrix.ndim == 2 and old_matrix.shape == (len(old_passages), embedder.dimensions):
+                    cached_vecs = {
+                        passage_text(old_p, manifest): np.asarray(old_matrix[idx], dtype=np.float32)
+                        for idx, old_p in enumerate(old_passages)
+                    }
+        except (OSError, ValueError):
+            cached_vecs = {}
+
+    if not cached_vecs:
+        return np.asarray(embedder.embed_passages(target_texts), dtype=np.float32)
+
+    missing_idx = [i for i, txt in enumerate(target_texts) if txt not in cached_vecs]
+    fresh_vecs = embedder.embed_passages([target_texts[i] for i in missing_idx]) if missing_idx else []
+    fresh_map = dict(zip(missing_idx, fresh_vecs))
+    rows = [
+        np.asarray(fresh_map[i], dtype=np.float32) if i in fresh_map else cached_vecs[txt]
+        for i, txt in enumerate(target_texts)
+    ]
+    return np.asarray(rows, dtype=np.float32)
+
+
+def _load_valid_cached_passages(
+    out_dir: pathlib.Path,
+    expected_sha256: str,
+    embedding_model: str,
+    expected_dim: int,
+) -> list[TextPassage] | None:
+    chunks_path = out_dir / "chunks.jsonl"
+    vectors_path = out_dir / "embeddings.npy"
+    meta_path = out_dir / "meta.json"
+    if not (chunks_path.is_file() and vectors_path.is_file() and meta_path.is_file()):
+        return None
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if meta.get("embedding_model") != embedding_model:
+        return None
+    if meta.get("corpus_sha256") != expected_sha256:
+        return None
+    # Never treat a no-OCR index as current when Tesseract is installed in this environment.
+    if _current_ocr_engine() == "tesseract" and meta.get("ocr_engine") != "tesseract":
+        return None
+    try:
+        passages = [_passage_from_json(json.loads(ln)) for ln in chunks_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        vectors = np.load(vectors_path, mmap_mode="r")
+    except (OSError, ValueError):
+        return None
+    if not passages or len(passages) != int(meta.get("chunks", -1)):
+        return None
+    if vectors.ndim != 2 or vectors.shape != (len(passages), expected_dim):
+        return None
+    return passages
+
+
+def write_store(
+    out_dir: pathlib.Path,
+    passages: list[TextPassage],
+    vectors: np.ndarray,
+    embedding_model: str,
+    *,
+    corpus_sha256: str = "",
+    manifest_sha256: str = "",
+    ocr_engine: str = "none",
+) -> None:
     matrix = np.asarray(vectors, dtype=np.float32)
     if matrix.shape[0] != len(passages):
         raise ValueError(f"{len(passages)} chunks but {matrix.shape[0]} vectors")
@@ -211,7 +330,14 @@ def write_store(out_dir: pathlib.Path, passages: list[TextPassage], vectors: np.
         for item in passages:
             fp.write(json.dumps(asdict(item), ensure_ascii=False) + "\n")
     np.save(out_dir / "embeddings.npy", matrix)
-    (out_dir / "meta.json").write_text(json.dumps({"embedding_model": embedding_model, "chunks": len(passages)}))
+    meta = {
+        "embedding_model": embedding_model,
+        "chunks": len(passages),
+        "corpus_sha256": corpus_sha256,
+        "manifest_sha256": manifest_sha256,
+        "ocr_engine": ocr_engine,
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta))
 
 
 def build_store(
@@ -219,10 +345,30 @@ def build_store(
     out_dir: pathlib.Path,
     manifest: RuleManifest,
     embedder: PassageEmbedder,
+    *,
+    force: bool = False,
 ) -> list[TextPassage]:
+    sha256 = corpus_fingerprint(docs_dir, manifest, embedder.model_name)
+    manifest_sha = _manifest_digest(docs_dir, manifest)
+    if not force:
+        cached = _load_valid_cached_passages(out_dir, sha256, embedder.model_name, embedder.dimensions)
+        if cached is not None:
+            return cached
     passages = extract_passages(docs_dir, manifest)
-    vectors = embedder.embed_passages([passage_text(p, manifest) for p in passages])
-    write_store(out_dir, passages, np.asarray(vectors), embedder.model_name)
+    texts = [passage_text(p, manifest) for p in passages]
+    if force:
+        vectors = np.asarray(embedder.embed_passages(texts), dtype=np.float32)
+    else:
+        vectors = _reuse_unchanged_vectors(out_dir, texts, manifest, manifest_sha, embedder)
+    write_store(
+        out_dir,
+        passages,
+        vectors,
+        embedder.model_name,
+        corpus_sha256=sha256,
+        manifest_sha256=manifest_sha,
+        ocr_engine=_current_ocr_engine(),
+    )
     return passages
 
 

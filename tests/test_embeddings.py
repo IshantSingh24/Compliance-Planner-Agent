@@ -19,3 +19,16 @@ def test_bge_base_embedder_semantic_alignment() -> None:
     sim_match = float(np.dot(query, vecs[0]))
     sim_other = float(np.dot(query, vecs[1]))
     assert sim_match > sim_other
+
+
+def test_bge_base_sorted_batch_preserves_order_and_vectors() -> None:
+    embedder = PassageEmbedder()
+    many = [
+        f"Clause {i}: {'algo registration and static IP rules ' * ((i % 7) + 1)}"
+        for i in range(24)
+    ]
+    batched = np.asarray(embedder.embed_passages(many, batch_size=8), dtype=np.float32)
+    direct = np.asarray([embedder.embed_passages([t], batch_size=8)[0] for t in many], dtype=np.float32)
+    assert batched.shape == (24, 768)
+    cosines = np.sum(batched * direct, axis=1) / (np.linalg.norm(batched, axis=1) * np.linalg.norm(direct, axis=1))
+    assert float(np.min(cosines)) > 0.9999

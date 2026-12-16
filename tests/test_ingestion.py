@@ -209,3 +209,91 @@ def test_deep_numbered_clause_is_indexed_with_its_parent_clause_openings() -> No
         " > 7.3.2.1.2 In case of Blackbox algo, documents to be submitted:"
     )
     assert out[2].path == ""
+
+
+def test_build_store_skips_when_fingerprint_matches_and_invalidates_on_change(tmp_path, monkeypatch) -> None:
+    import json
+    import numpy as np
+    import yaml
+    from compliance_agent import store as store_mod
+    from compliance_agent.manifest import load_manifest
+
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    sample_doc = docs_dir / "01_test.pdf"
+    sample_doc.write_bytes(b"v1-pdf-bytes")
+    (docs_dir / "manifest.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "as_of": "2026-12-09",
+                "documents": [
+                    {
+                        "file": "01_test.pdf",
+                        "issuer": "SEBI",
+                        "kind": "circular",
+                        "ref": "CIR-1",
+                        "date": "2025-02-04",
+                        "title": "Test Doc",
+                        "status": "in_force",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    manifest = load_manifest(docs_dir / "manifest.yaml")
+    calls: dict[str, int] = {"extract": 0, "embed": 0}
+    embedded_batches: list[list[str]] = []
+
+    def fake_extract(cur_docs_dir, _manifest):
+        calls["extract"] += 1
+        version = (cur_docs_dir / "01_test.pdf").read_bytes().decode("utf-8")
+        out = [store_mod.TextPassage("01:p1:c0", "01_test.pdf", 1, "1", "Algo circular rule text.")]
+        if version == "v2-pdf-bytes":
+            out.append(store_mod.TextPassage("01:p1:c1", "01_test.pdf", 1, "2", "New v2 clause added."))
+        return out
+
+    class FakeEmbedder:
+        model_name = "fake-embed"
+        dimensions = 3
+
+        def embed_passages(self, texts, batch_size=16):
+            calls["embed"] += 1
+            embedded_batches.append(list(texts))
+            return [[1.0, 0.0, 0.0] for _ in texts]
+
+    monkeypatch.setattr(store_mod, "extract_passages", fake_extract)
+    monkeypatch.setattr(store_mod, "_current_ocr_engine", lambda: "none")
+
+    out_dir = tmp_path / "index"
+    embedder = FakeEmbedder()
+    p1 = store_mod.build_store(docs_dir, out_dir, manifest, embedder)
+    assert len(p1) == 1 and calls == {"extract": 1, "embed": 1}
+
+    # Unchanged corpus + manifest skips re-extraction and re-embedding.
+    p2 = store_mod.build_store(docs_dir, out_dir, manifest, embedder)
+    assert len(p2) == 1 and calls == {"extract": 1, "embed": 1}
+
+    # Upgrading to Tesseract invalidates an index built without OCR, reusing identical chunk vectors.
+    monkeypatch.setattr(store_mod, "_current_ocr_engine", lambda: "tesseract")
+    store_mod.build_store(docs_dir, out_dir, manifest, embedder)
+    assert calls == {"extract": 2, "embed": 1}
+    meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["ocr_engine"] == "tesseract"
+
+    # A host without Tesseract still reuses a Tesseract-built index cleanly.
+    monkeypatch.setattr(store_mod, "_current_ocr_engine", lambda: "none")
+    store_mod.build_store(docs_dir, out_dir, manifest, embedder)
+    assert calls == {"extract": 2, "embed": 1}
+
+    # Changing a source document extracts again and embeds only the new clause.
+    sample_doc.write_bytes(b"v2-pdf-bytes")
+    p3 = store_mod.build_store(docs_dir, out_dir, manifest, embedder)
+    assert len(p3) == 2 and calls == {"extract": 3, "embed": 2}
+    assert len(embedded_batches[-1]) == 1 and "New v2 clause added." in embedded_batches[-1][0]
+
+    # Explicit force=True recomputes every chunk embedding from scratch.
+    store_mod.build_store(docs_dir, out_dir, manifest, embedder, force=True)
+    assert calls == {"extract": 4, "embed": 3}
+    assert len(embedded_batches[-1]) == 2
+    assert np.load(out_dir / "embeddings.npy").shape == (2, 3)

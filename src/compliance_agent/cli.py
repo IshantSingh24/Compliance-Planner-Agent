@@ -29,12 +29,12 @@ def resolve_judge(arg: str | None, model_ids: list[str], models_path: pathlib.Pa
     return judge_id
 
 
-def cmd_ingest(_args: argparse.Namespace) -> None:
+def cmd_ingest(args: argparse.Namespace) -> None:
     cfg = load_settings()
     manifest = load_manifest(cfg.manifest_path)
     embedder = PassageEmbedder(cfg.embedding_model, cache_dir=cfg.fastembed_cache_path)
     t0 = time.perf_counter()
-    passages = build_store(cfg.documents_dir, cfg.index_dir, manifest, embedder)
+    passages = build_store(cfg.documents_dir, cfg.index_dir, manifest, embedder, force=getattr(args, "force", False))
     counts = Counter(p.doc for p in passages)
     for doc in sorted(manifest.docs):
         suffix = "" if manifest.in_force(doc) else "  (superseded: excluded from search)"
@@ -335,7 +335,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="compliance-agent")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("ingest", help="extract, chunk and embed documents into the local index").set_defaults(func=cmd_ingest)
+    ing = sub.add_parser("ingest", help="extract, chunk and embed documents into the local index")
+    ing.add_argument("--force", action="store_true", help="rebuild index even if documents hash is unchanged")
+    ing.set_defaults(func=cmd_ingest)
     ask = sub.add_parser("ask", help="produce a compliance plan for a scenario")
     ask.add_argument("scenario")
     ask.add_argument("--max-cost-usd", type=float, default=None)

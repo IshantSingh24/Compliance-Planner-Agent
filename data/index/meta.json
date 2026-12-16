@@ -1,0 +1,1 @@
+{"embedding_model": "BAAI/bge-base-en-v1.5", "chunks": 1497, "corpus_sha256": "90d17dc91cb608f847f647d3b26dc0665849d344c5204954e6dea55db8f97f4c", "manifest_sha256": "1846e7149439a4db955c2c81190f49ecc87cece144a79ba105d66abaecb654c7", "ocr_engine": "tesseract"}

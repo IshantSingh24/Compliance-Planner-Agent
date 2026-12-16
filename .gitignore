@@ -15,7 +15,6 @@ reports/eval/*
 reports/eval/*/*.partial.jsonl
 
 # Local index, embeddings cache, and UI run database
-data/index/
 data/fastembed/
 data/history.db
 config/*.local.yaml

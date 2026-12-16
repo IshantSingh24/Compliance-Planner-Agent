@@ -25,7 +25,7 @@ Evidence-grounded compliance planner for Indian algorithmic-trading and research
 
 ```bash
 cp .env.example .env          # add provider API key(s)
-docker compose up --build     # builds UI, ingests index, serves API + UI on http://localhost:8000
+docker compose up --build     # builds UI, verifies pre-built index (or ingests on change), serves on http://localhost:8000
 ```
 
 ```bash
@@ -40,7 +40,7 @@ Requires Python `3.12–3.13`, `uv`, Node `20+` (for UI builds), and optional `t
 
 ```bash
 uv sync && cp .env.example .env
-uv run python -m compliance_agent.cli ingest
+uv run python -m compliance_agent.cli ingest        # verifies hash / re-indexes changed docs (--force for full rebuild)
 uv run python -m compliance_agent.cli ask "A broker wants to let retail clients run Python algos via API." --show-sources
 uv run uvicorn compliance_agent.server:app --host 0.0.0.0 --port 8000
 ```

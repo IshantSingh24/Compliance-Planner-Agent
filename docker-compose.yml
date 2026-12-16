@@ -1,6 +1,8 @@
 services:
   planner:
-    build: .
+    build:
+      context: .
+      network: host
     ports:
       - "8000:8000"
     env_file:

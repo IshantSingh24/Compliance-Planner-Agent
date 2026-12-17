@@ -1,0 +1,390 @@
+{
+  "id": "s02",
+  "scenario": "A research analyst wants to sell a strategy whose logic is hidden from subscribers and that places orders for them automatically, through several brokers. How can this be done compliantly?",
+  "eval_run": "20261217-133809-verify_general_prompt",
+  "judge_model": "qwen4-35b",
+  "evaluation": {
+    "accuracy": 0.8,
+    "key_point_coverage": 0.8,
+    "forbidden_stated": [],
+    "hallucination_rate": 0.0,
+    "citation_recall": 0.75,
+    "stale_citations": []
+  },
+  "response": {
+    "plan": [
+      {
+        "step": "The research analyst must register as a SEBI Research Analyst before offering the hidden-logic strategy, because SEBI requires black-box algos (logic not known to the user and not replicable) to be provided only by a registered Research Analyst who maintains a detailed research report for each such algo and confirms to the exchanges that the report has been maintained.",
+        "why": "SEBI categorizes algos where logic is not known to the user and is not replicable as Black box Algos, and for such algos the algo provider shall register as a Research Analyst and maintain a detailed research report for each such algo and confirm to the exchanges that such report has been maintained.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 5,
+            "quote": "Algos where the logic is not known to the user and is not replicable, i.e. Black box6 Algos - For Algos in category (ii), the algo provider shall:  Register as a Research Analyst and maintain a detailed research report for each such algo and confirm to the exchanges that such report has been maintaine"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must obtain Exchange empanelment as an Algo Provider, because any algo provider offering the facility to place algo orders with brokers through API must be empaneled with Exchanges in the manner stipulated by Exchanges; SEBI does not regulate algo providers directly but requires this empanelment for oversight.",
+        "why": "SEBI states that while algo providers shall not be regulated by SEBI, any algo provider providing the facility to place algo orders with Brokers through API shall require to be empaneled with Exchanges in a manner as stipulated by Exchanges, and Exchanges shall specify the empanelment criteria for the algo providers.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "While algo providers shall not be regulated by SEBI, for better oversight, any algo provider, providing the facility to place algo orders with Brokers through API, shall require to be empaneled with Exchanges in a manner as stipulated by Exchanges"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must complete the NSE Algo Provider empanelment application (Annexure 3 format) and satisfy the empanelment criteria in Annexure 2, including constitution details, promoter/director background, 2 years of securities market experience for at least one proprietor/director/partner, ISO 27001:2022 certification, CMM, SOC1/SOC2 requirements, infrastructure details, product type (Whitebox/Blackbox/both), and indicative pricing; the corrigendum updates point 13 to require declaration of cyber/adverse technical incidents for the previous 3 years and half-yearly VAPT reports covering Application, APIs, and Infrastructure with a CERT-In empanelled auditor closure report.",
+        "why": "NSE Annexure 2 specifies the criteria for empanelment of Algo Providers, and the corrigendum amends point 13 to require declaration of cyber/adverse technical incidents for the previous 3 years, half-yearly VAPT reports covering assessment of the Application, APIs, Infrastructure along with Closure report (ATR) from CERT-In empanelled auditor. Relied on NSE circular NSE/INVG/70309 dated 2025-09-19, which amends NSE circular NSE/INVG/69255 dated 2025-07-22 (annexures revised) and amends NSE annexure NSE/INVG/69255 Annexure I dated 2025-07-22 (paras 2.1, 2.4.1, 6.2.1-6.2.3 and Annexures 1-4 (NNF ID categories, empanelment undertaking, criteria, application, auditor certificate)) and amends NSE annexure NSE/INVG/69255 Annexure 2 dated 2025-07-22 (point 6 (only ISO 27001 required, provisional empanelment for 3 months) and point 13 (half-yearly VAPT)); it prevails where they differ.",
+        "citations": [
+          {
+            "document": "06_NSE_2025-07-22_Annexure-2_Empanelment-Criteria.docx",
+            "page": 1,
+            "quote": "Parameters for Algo Provider empanelment - background, infrastructure, systems etc. The Algo Provider shall make an application to the Exchange for empanelment as per specified format Details of promoters and their background 2 years of Securities Market experience for the Proprietor/Directors (Any 1)/Partners (Any 1) Criteria related to ISO certification (New) - 27001:2022, CMM (Capability maturity Mode) certification, SOC1 Type 1, Type 2, and SOC2 Type 1, Type 2 requirements added as per SEBI requirements"
+          },
+          {
+            "document": "08_NSE_2025-09-19_Corrigendum.pdf",
+            "page": 3,
+            "quote": "Point 13. of Annexure 2 (Criteria for Empanelment of \"Algo Provider\") to be read as \"Declaration of any cyber / adverse technical incident for the previous 3 years, (half yearly) VAPT reports covering assessment of the Application, APIs, Infrastructure along with Closure report (ATR) from CERT-In empanelled auditor"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must apply separately for registration of each algorithmic trading software/strategy with the Exchange, because registration of algorithmic trading software is a separate process from empanelment and the Trading Member must submit a registration application with the Exchange for each algo strategy.",
+        "why": "NSE states that registration for various algorithmic trading software to be provided by vendor is a separate process and Algo Providers are required to apply separately for registration of the same, and for all Algo strategy registrations the Trading Member has to submit a registration application with the Exchange.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 5,
+            "quote": "Registration for various algorithmic trading software to be provided by vendor is a separate process. Accordingly, Algo Providers are required to apply separately for registration of the same"
+          },
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 9,
+            "quote": "For all Algo strategy registrations, whether the Algo strategy is developed by Trading Member (In-house), Algo strategy developed by Algo Providers or already empanelled vendors, the Trading Member has to submit a registration application with the Exchange"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must maintain a detailed research report for the hidden-logic (black-box) strategy and confirm to the exchanges that the report has been maintained; if the logic changes, the strategy must be registered as a fresh algo with a new detailed research report and fresh confirmation to the exchanges.",
+        "why": "SEBI requires that for black-box algos the algo provider maintains a detailed research report for each such algo and confirms to the exchanges that such report has been maintained, and in case of any change in the logic governing the algo, register such algo as a fresh algo and maintain a detailed research report for the new algo, and confirm to the exchanges that such report has been maintained.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 5,
+            "quote": "In case of any change in the logic governing the algo, register such algo as a fresh algo and maintain a detailed research report for the new algo, and confirm to the exchanges that such report has been maintained"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must make all required research report disclosures, including ownership and material conflicts of interest (financial interest in the subject company, actual/beneficial ownership of one per cent or more securities, compensation received from the subject company in the past twelve months, and whether the subject company was a client during the twelve months preceding distribution), and must not use the research report to manipulate the securities market.",
+        "why": "SEBI regulations require research analysts to disclose ownership and material conflicts of interest in research reports and public appearances, and the objectives include promoting objective and reliable research and preventing the use of research reports to manipulate the securities market. Relied on SEBI regulation SEBI (Research Analysts) Regulations, 2014 (amended up to 2026-10-10) dated 2026-10-10, which replaces SEBI regulation SEBI (Research Analysts) Regulations, 2014 (amended up to 2025-11-25) dated 2025-11-25; it prevails where they differ.",
+        "citations": [
+          {
+            "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+            "page": 17,
+            "quote": "Research analyst or research entity shall disclose the following in research report and in public appearance with regard to ownership and material conflicts of interest: (a) whether the research analyst or research entity or his associate or his relative has any financial interest in the subject company and the nature of such financial interest; (b) whether the research analyst or research entity or its associates or relatives, have actual/beneficial ownership of one per cent. or more securities of the subject company"
+          },
+          {
+            "document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf",
+            "page": 14,
+            "quote": "(ii) promoting objective and reliable research that reflects the unbiased view of research analyst; and (iii) preventing the use of research report or research analysis to manipulate the securities market"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that retail subscribers place orders through a broker’s Client Direct API facility, not through open APIs, because brokers must not permit open APIs and must allow access only through a unique vendor client-specific API key and static IP whitelisted by the broker, with OAuth-based authentication and two-factor authentication.",
+        "why": "SEBI requires brokers to not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker to ensure identification and traceability, to have OAuth based authentication only, and to authenticate access to API through two factor authentication.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker to ensure identification and traceability of the algo provider and the end user (i.e. investor);  have OAuth (Open Authentication)3 based authentication only and all other authentication mechanisms shall be discontinued;  authenticate access to API through two factor authenticatio"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must not host the algo logic on its own servers for retail subscribers; all strategies must run on the brokers’ servers and order messages must originate from brokers’ servers, because NSE mandates this for broker control over risk management and data confidentiality.",
+        "why": "NSE mandates that all the strategies shall be run on the brokers servers and the order messages shall be originated from brokers server, which is central to ensuring the broker's control over risk management and data confidentiality.",
+        "citations": [
+          {
+            "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+            "page": 2,
+            "quote": "t is mandated that \"all the strategies shall be run on the brokers servers. The order messages shall be originated from brokers server.\" This requirement is central to ensu ring the broker's control over risk management and data confidentiality"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must not provide static IP access to retail subscribers who are not tech-savvy retail investors, because NSE prohibits Trading Members and Algo Providers from providing static IP access to retail clients who do not fall under the category of tech-savvy retail investors, and any misclassification or misuse is treated as a violation.",
+        "why": "NSE states that Trading Members and Algo Providers must not, under any circumstances, provide Static IP access to retail clients who do not fall under the category of ‘Tech-savvy Retail Investors’ for Algorithmic Trading, and any such case of misclassification or misuse will be treated as a violation of SEBI and Exchange guidelines. Relied on NSE circular NSE/INSP/77559 dated 2026-11-20, which amends NSE circular NSE/INVG/67858 dated 2025-05-05 (static IP only for tech-savvy retail investors who write their own algos; client undertaking) and amends NSE annexure NSE/INVG/69255 Annexure I dated 2025-07-22 (para 14 static IP use restricted to tech-savvy retail investors) and amends NSE consolidated circular NSE/INVG/73992 dated 2026-04-30 (static IP only for tech-savvy retail investors who write their own algos; client undertaking (in the text this document repeats from NSE Implementation Standards)); it prevails where they differ.",
+        "citations": [
+          {
+            "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+            "page": 2,
+            "quote": "Trading Members and Algo Providers must not, under any circumstances, provide Static IP access to retail clients who do not fall under the category of 'Tech-savvy Retail Investors' for Algorithmic Trading. Any such case of misclassification or misuse of 'Static IPs' will be treated as a violation of SEBI and Exchange guidelines"
+          }
+        ]
+      },
+      {
+        "step": "If any retail subscriber qualifies as a tech-savvy retail investor (develops their own algos using programming knowledge), the broker must take an undertaking from that client confirming they meet the SEBI definition of tech-savvy retail clients before providing static IP access.",
+        "why": "NSE requires Trading Members registering such Tech-Savvy Retail Clients to take an undertaking from such clients that they meet the requirements of the SEBI definition of Tech-savvy Retail clients i.e. they are Retail clients who develop their own algos using programming knowledge.",
+        "citations": [
+          {
+            "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+            "page": 2,
+            "quote": "Trading Members who are registering such \"Tech-Savvy Retail Client\" shall take an undertaking from such clients that \"such clients meet the requirements of the SEBI definition of 'Tech-savvy' Retail clients i.e. they are Retail clients who develop their own algos using programming knowledge"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure each subscriber’s broker performs due diligence before onboarding the empaneled algo provider on its platform, because the broker must do necessary due diligence before onboarding an empaneled algo provider.",
+        "why": "SEBI requires that before onboarding an empaneled algo provider on its platform, the broker shall also do the necessary due diligence.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 4,
+            "quote": "Before onboarding an empaneled algo provider on its platform, the broker shall also do the necessary due diligence"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that all algo orders from subscribers are tagged with the unique Exchange-provided identifier to establish an audit trail, and that the broker seeks Exchange approval for any modification or change to the approved algos.",
+        "why": "SEBI requires that all algo orders shall be tagged with a unique identifier provided by the Exchange in order to establish audit trail and the broker shall seek approval from the Exchange for any modification or change to the approved algos.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "All algo orders shall be tagged with a unique identifier provided by the Exchange in order to establish audit trail and the broker shall seek approval from the Exchange for any modification or change to the approved algos"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that subscriber orders do not exceed the Threshold Order Per Second (OPS) limit of 10 orders per second per exchange/segment unless the client registers the algorithm with each Exchange where it is intended to be used; if orders exceed the limit, the broker must reject or not process the excess orders.",
+        "why": "NSE sets the Threshold Order Per Second initially at not exceeding 10 orders per second per exchange/segment, and if a client wishes to place orders at a speed exceeding the Threshold OPS they must register their algorithm with each Exchange where the algorithm is intended to be used; if the broker receives orders that exceed the limit, the broker shall reject/not accept/not process any orders exceeding the OPS limit. Relied on NSE consolidated circular NSE/INVG/73992 dated 2026-04-30, which replaces NSE consolidated circular NSE/MSD/67753 dated 2025-04-29; it prevails where they differ.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 5,
+            "quote": "The Threshold Order Per Second is initially set at not exceeding 10 orders per second per exchange /segment and may be adjusted by the stock exchanges as needed after due notice to the market"
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 42,
+            "quote": "If the broker receives orders that exceed the Threshold OPS limit, the broker shall reject/ not accept/not process any orders exceeding the OPS limit, in accordance with their policy"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that prominent and complete disclosures of all charges (subscription charges and brokerage) are made to clients, and that any revenue-sharing arrangement with brokers does not result in a conflict of interest.",
+        "why": "SEBI states that algo providers and brokers may share subscription charges and brokerage collected from the client, but prominent and complete disclosures of all charges shall be made to the client and the broker shall ensure such arrangements do not result in any conflict of interest.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 4,
+            "quote": "Algo providers and brokers may share the subscription charges and brokerage collected from the client. However, prominent and complete disclosures of all the charges shall be made to the client. The broker shall also ensure that such arrangements do not result in any conflict of interest"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that the broker remains solely responsible for handling investor grievances related to algo trading and for monitoring APIs for prohibited activities, and that the broker treats the algo provider as its agent for handling related complaints.",
+        "why": "SEBI states that brokers shall be solely responsible for handling investor grievances related to algo trading and the monitoring of APIs for prohibited activities, and brokers shall deal with empaneled algo providers only and handle all related complaints, as such algo providers are agents of such broker.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "Brokers shall be solely responsible for handling investor grievances related to algo trading and the monitoring of APIs for prohibited activities"
+          },
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "deal with empaneled algo providers only and handle all related complaints, as such algo providers are agents of such broker"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that the broker’s algorithmic trading system is subjected to a system audit every six months by a qualified system auditor, because brokers providing algorithmic trading must subject their systems to such audits.",
+        "why": "SEBI requires that stock brokers that provide the facility of algorithmic trading shall subject their algorithmic trading system to a system audit every six months in order to ensure that the requirements prescribed by SEBI / stock exchanges with regard to algorithmic trading are effectively implemented.",
+        "citations": [
+          {
+            "document": "16_SEBI_2026-06_Trading-Software-and-2FA.pdf",
+            "page": 49,
+            "quote": "The stock brokers that provide the facility of algorithmic trading shall subject their algorithmic trading system to a system audit every six months in order to ensure that the requirements prescribed by SEBI / stock exchanges with regard to algorithmic trading are effectively implemented"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that audit trail data for all API orders and trades is available for at least 5 years and enables identification of the actual user and user-id for all such orders and trades.",
+        "why": "NSE requires the broker to ensure a sound audit trail for all IBT/STWT/Client API/Vendor API orders and trades and be able to provide identification of actual user and user-id for all such orders and trades, with audit trail data available for at least 5 years.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 5,
+            "quote": "The broker should ensure sound audit trail for all IBT / STWT / Client API /Vendor API orders and trades and be able to provide identification of actual user and user-id for all such orders and trades. The audit trail data should be available for at least 5 years"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that the broker complies with the implementation glide path milestones (retail algo product and at least one algo strategy applied for registration by 31 October 2025; registration completed by 30 November 2025; mock session participation by 3 January 2026), because brokers failing to adhere to milestones are barred from onboarding new retail clients for API-based algo trading from 5 January 2026.",
+        "why": "SEBI’s glide path sets milestones for stock brokers, and stock brokers who fail to adhere to the milestones shall be barred from onboarding new retail clients for API based algo trading framework w.e.f. January 05, 2026. Relied on SEBI circular SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/132 dated 2025-09-30, which amends SEBI circular SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/0000013 dated 2025-02-04 (implementation timeline (glide path; applicable to all brokers w.e.f. 2026-04-01)) and amends NSE circular NSE/INVG/69255 dated 2025-07-22 (implementation date (1 Aug 2025 replaced by glide path; all brokers from 2026-04-01)); it prevails where they differ.",
+        "citations": [
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 2,
+            "quote": "Milestone 1 - Retail algo product coming through API (In-house and through vendors) and at least one algo strategy shall be applied for registration with exchange by 31st October 2025. Milestone 2 - Registration of retail algo products coming through API (In-house and through vendors) and few algo strategies for retail algo with exchange shall be completed by 30th November 2025. Milestone 3 - Stock broker shall participate in at least one mock session with the new functionality which is complete in all aspects by January 03, 2026"
+          },
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 2,
+            "quote": "Stock brokers, who fail to adhere to the above milestones, shall be barred from onboarding new retail clients for API based algo trading framework w.e.f. January 05, 2026"
+          }
+        ]
+      },
+      {
+        "step": "The research analyst must ensure that the broker does not permit restricted order types or contracts/securities through its APIs as specified by the stock exchanges from time to time.",
+        "why": "NSE states that the Stock Exchanges may specify restricted order types and/or contracts/securities for client algos, and brokers will ensure that their APIs do not permit such restricted orders/contracts/securities.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 42,
+            "quote": "The Stock Exchanges may, from time to time, specify restricted order types and/or contracts/securities for client algos. The brokers will ensure that their APIs do not permit such restricted orders/contracts/securities"
+          }
+        ]
+      },
+      {
+        "step": "The passage defines black-box algos as those where the logic is not known to the user and is not replicable.",
+        "why": "Settles a point first raised as open: Whether the research analyst’s strategy qualifies as a black-box algo under SEBI’s definition (logic not known to the user and not replicable), given that the scenario states the logic is hidden from subscribers but does not state whether it is replicable by them.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 52,
+            "quote": "Algos where the logic is not known to the user and is not replicable, i.e. Black box Algos -"
+          }
+        ]
+      }
+    ],
+    "not_allowed": [
+      {
+        "what": "Selling the hidden-logic strategy to retail subscribers without registering as a SEBI Research Analyst and without maintaining a detailed research report for the strategy.",
+        "alternative": "Register as a SEBI Research Analyst, maintain a detailed research report for the black-box algo, and confirm to the exchanges that the report has been maintained before offering the strategy.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 5,
+            "quote": "For Algos in category (ii), the algo provider shall:  Register as a Research Analyst and maintain a detailed research report for each such algo and confirm to the exchanges that such report has been maintained"
+          }
+        ]
+      },
+      {
+        "what": "Offering the strategy through API without Exchange empanelment as an Algo Provider.",
+        "alternative": "Obtain Exchange empanelment as an Algo Provider by satisfying the empanelment criteria (including ISO 27001:2022, 2 years of securities market experience, VAPT reports, etc.) and applying in the specified format.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "any algo provider, providing the facility to place algo orders with Brokers through API, shall require to be empaneled with Exchanges in a manner as stipulated by Exchanges"
+          }
+        ]
+      },
+      {
+        "what": "Hosting the algo logic on the research analyst’s own servers or allowing order messages to originate from outside the broker’s servers.",
+        "alternative": "Run all strategies on the brokers’ servers and ensure order messages originate from brokers’ servers.",
+        "citations": [
+          {
+            "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+            "page": 2,
+            "quote": "it is mandated that \"all the strategies shall be run on the brokers servers. The order messages shall be originated from brokers server"
+          }
+        ]
+      },
+      {
+        "what": "Providing static IP access to retail subscribers who are not tech-savvy retail investors (i.e., who do not develop their own algos using programming knowledge).",
+        "alternative": "Only provide static IP access to tech-savvy retail investors after obtaining a client undertaking confirming they develop their own algos using programming knowledge; do not provide static IPs to ordinary retail subscribers under the guise of being tech-savvy.",
+        "citations": [
+          {
+            "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+            "page": 2,
+            "quote": "Trading Members and Algo Providers must not, under any circumstances, provide Static IP access to retail clients who do not fall under the category of 'Tech-savvy Retail Investors' for Algorithmic Trading. Any such case of misclassification or misuse of 'Static IPs' will be treated as a violation of SEBI and Exchange guidelines"
+          }
+        ]
+      },
+      {
+        "what": "Permitting open APIs or allowing subscriber access without a unique vendor client-specific API key, broker-whitelisted static IP, OAuth authentication, or two-factor authentication.",
+        "alternative": "Allow access only through a unique vendor client specific API key and static IP whitelisted by the broker, with OAuth based authentication only and two factor authentication.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker to ensure identification and traceability of the algo provider and the end user (i.e. investor);  have OAuth (Open Authentication)3 based authentication only and all other authentication mechanisms shall be discontinued;  authenticate access to API through two factor authenticatio"
+          }
+        ]
+      },
+      {
+        "what": "Charging clients without prominent and complete disclosure of all charges, or allowing a revenue-sharing arrangement with brokers that creates a conflict of interest.",
+        "alternative": "Make prominent and complete disclosures of all charges to the client and ensure the arrangement does not result in any conflict of interest.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 4,
+            "quote": "prominent and complete disclosures of all the charges shall be made to the client. The broker shall also ensure that such arrangements do not result in any conflict of interest"
+          }
+        ]
+      },
+      {
+        "what": "Allowing subscriber orders to exceed 10 orders per second per exchange/segment without registering the algorithm with each Exchange where it is intended to be used.",
+        "alternative": "Register the algorithm with each Exchange if orders exceed the Threshold OPS limit, or ensure the broker rejects/not processes orders exceeding the limit.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 42,
+            "quote": "If a client wishes to place orders at a speed exceeding the Threshold Order Per Second (OPS) i.e. 10 OPS, they must register their algorithm with each Exchange where the algorithm is intended to be used"
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 42,
+            "quote": "If the broker receives orders that exceed the Threshold OPS limit, the broker shall reject/ not accept/not process any orders exceeding the OPS limit, in accordance with their policy"
+          }
+        ]
+      }
+    ],
+    "open_questions": [
+      {
+        "question": "Whether the research analyst must register as a Research Entity (as opposed to an individual Research Analyst) if operating through a firm or company, and what the specific registration procedure and fees are.",
+        "why_unclear": "The sources require registration as a Research Analyst and mention research entities, but do not specify the registration procedure, application form, or fees for an individual versus an entity, nor whether the analyst’s proposed business structure triggers entity-level registration."
+      }
+    ],
+    "usage": {
+      "cost_usd": 0.005427,
+      "input_tokens": 27507,
+      "output_tokens": 6459,
+      "latency_ms": 74032,
+      "models": [
+        {
+          "step": "decompose",
+          "model": "nemotron-nano"
+        },
+        {
+          "step": "plan",
+          "model": "nemotron-super"
+        },
+        {
+          "step": "verify",
+          "model": "nemotron-nano"
+        },
+        {
+          "step": "verify",
+          "model": "nemotron-nano"
+        },
+        {
+          "step": "verify",
+          "model": "nemotron-nano"
+        },
+        {
+          "step": "verify",
+          "model": "nemotron-nano"
+        }
+      ]
+    }
+  }
+}

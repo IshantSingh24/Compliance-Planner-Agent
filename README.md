@@ -13,8 +13,8 @@ Every `plan` step and `not_allowed` item carries verified **`(document, page, qu
 | At a glance | Value |
 | --- | --- |
 | **Regulatory corpus** | 16 SEBI/NSE documents (14 PDFs + 2 Word `.docx` annexures) → `1,497` chunks (`160` tables) |
-| **Evaluated suite** | `31` scenarios (`10` plan, `12` not allowed, `9` amended, `5` unsettled; `6` holdouts) |
-| **Selected pipeline (`eval31`, judge `gpt-oss-120b`)** | **`91.9%`** accuracy (`0.895` quality), **`2.6%`** hallucination (`14/532` claims), **`$0.00469`**/answer, `54.8s` p50 |
+| **Evaluated suite** | `32` scenarios (`10` plan, `13` not allowed, `9` amended, `5` unsettled; `7` holdouts incl. Doc-16 `s32`) |
+| **Selected pipeline (`eval32`, judge `qwen4-35b`)** | **`84.3%`** accuracy (`0.837` quality), **`0.7%`** hallucination, **`0`** forbidden claims, **`$0.00375`**/answer (**78.2% cheaper** vs `$0.01719` uniform baseline), `46.2s` p50 |
 | **Fresh-clone Docker build & boot** | **`~20.6s`** (pre-built Tesseract index checked by SHA-256 in `~3.5s`) |
 
 ---
@@ -132,12 +132,17 @@ To build the static React frontend served at `/`:
 ├── client/                      # Standalone installable Python SDK (`pip install ./client`)
 ├── frontend/                    # React + TypeScript + Tailwind workbench UI
 ├── eval/
-│   ├── scenarios.jsonl          # 31 compliance evaluation scenarios with key points & citations
+│   ├── scenarios.jsonl          # 32 compliance evaluation scenarios with key points & citations
 │   └── run.py                   # Entry point for `python -m eval.run`
+├── examples/
+│   ├── example_1_retail_api.json        # Verified full response for s01 (0 forbidden claims)
+│   ├── example_2_blackbox_ra.json       # Verified full response for s02 (0 forbidden claims)
+│   └── example_3_fintech_shared_key.json # Verified full response for s03 (0 forbidden claims)
 ├── reports/
 │   ├── optimize.csv             # Every combination evaluated during model optimization
-│   └── eval.csv                 # Per-scenario metrics from `eval31`
-├── tests/                       # 200 backend, ingestion/OCR, gateway concurrency & contract tests
+│   ├── eval.csv                 # Per-scenario metrics from `eval32-optimized`
+│   └── load_test_25.json        # Real 25-concurrent-request benchmark summary & per-request rows
+├── tests/                       # 206 backend, ingestion/OCR, gateway concurrency & contract tests
 ├── docker-compose.yml
 ├── Dockerfile
 └── .env.example
@@ -160,11 +165,14 @@ models:
     model: provider/model-name
     price_per_million_tokens: {input: 0.15, output: 0.60}
     limits: {requests_per_minute: 60, tokens_per_minute: 100000}
-    # optional: timeout_s, sampling {temperature, top_p, seed}, extra_body
+    # optional: timeout_s, max_tokens_param, sampling {temperature, top_p, seed}, extra_body
 ```
 
-- Models whose `api_key_env` is unset are cleanly skipped at dispatch time.
-- Active routing comes from [config/selected.yaml](config/selected.yaml). If you replace `config/models.yaml` with different IDs before re-running `optimize`, [runtime.py](src/compliance_agent/runtime.py) logs a warning and automatically builds fallback chains from your new `models.yaml`.
+- **Plug in any single model & key cleanly:** Models whose `api_key_env` is unset are skipped at dispatch time. Active routing prefers [config/selected.yaml](config/selected.yaml), and whenever those entries have no API key set, [runtime.py](src/compliance_agent/runtime.py) automatically appends all usable keyed entries from your `config/models.yaml` as fallbacks — so dropping in a brand-new provider config with only one model & key works with zero HTTP `503` errors.
+- **Newer OpenAI & thinking/reasoning models (GPT-5, o-series, Qwen/Nemotron reasoning):**
+  - Set `max_tokens_param: max_completion_tokens` in `models.yaml` (if omitted, `transport.py` automatically detects HTTP 400 rejections for `max_tokens` or unsupported `sampling` keys such as `temperature`/`top_p`/`seed`, retries seamlessly with `max_completion_tokens`, and caches the adaptation per client).
+  - Step 1 (`Understand`) reserves `DECOMPOSE_MAX_TOKENS=3072` so reasoning models have headroom for thinking tokens before emitting JSON.
+  - Control reasoning/output behavior via `extra_body` without code edits (e.g., `extra_body: {reasoning_effort: low}` for OpenAI reasoning models, `{chat_template_kwargs: {enable_thinking: false}}` for NVIDIA NIM, or `{thinking: {type: disabled}}` for Anthropic).
 
 ### Environment Variables (`.env`)
 
@@ -175,9 +183,9 @@ See [.env.example](.env.example) for the full annotated list. Key knobs:
 | `NVIDIA_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY` | Provider keys referenced by `api_key_env` | unset |
 | `DEFAULT_MAX_COST_USD` / `PER_REQUEST_CAP_USD` | Per-request spend cap (`auto` sizes safely from model prices) | `auto` |
 | `TOTAL_BUDGET_USD` | Cumulative budget ceiling across one server process | `5` (if set) |
-| `RATE_LIMIT_MAX_WAIT_S` / `REQUEST_TIMEOUT_S` | Wait limit before falling back / overall call timeout (`s`) | `5` / `300` |
+| `RATE_LIMIT_MAX_WAIT_S` / `REQUEST_TIMEOUT_S` | Wait limit before falling back / overall call timeout (`s`) | `60` / `300` |
 | `MAX_RETRIES` / `RETRY_MAX_DELAY_S` | Per-model exponential backoff retries (`Retry-After` honored) | `2` / `30` |
-| `JUDGE_MODEL_ID` | Default external judge used by `eval` and `optimize` | `nemotron-super` |
+| `JUDGE_MODEL_ID` | External judge used by `eval` and `optimize` (auto-selects strongest usable model if unset) | auto |
 | `AS_OF_DATE` | Evaluation date for `documents/manifest.yaml` precedence | today (`YYYY-MM-DD`) |
 | `JINA_API_KEY` | Optional cross-encoder reranker before drafting | unset (off) |
 
@@ -187,16 +195,17 @@ See [.env.example](.env.example) for the full annotated list. Key knobs:
 
 Built in [src/compliance_agent/providers/](src/compliance_agent/providers) and [response_cache.py](src/compliance_agent/response_cache.py):
 
-- **Atomic RPM + TPM rate limiting (`limiter.py`)**: A single per-model `asyncio.Lock` reserves both 1 request slot and estimated tokens inside a true 60-second sliding window, preventing parallel bursts from slipping past rate caps.
+- **Atomic RPM + TPM rate limiting & per-call TPM guard (`limiter.py`, `router.py`)**: A single per-model `asyncio.Lock` reserves both 1 request slot and estimated tokens inside a true 60-second sliding window, preventing parallel bursts from slipping past rate caps. Any call whose `estimated_input + overhead + max_output` exceeds a model's `tokens_per_minute` limit raises `TokenLimitExceeded` and is never dispatched to that model (routing cleanly to higher-TPM fallbacks).
 - **Pre-spend budget reservation (`meter.py`)**: Before any HTTP call leaves the process, `CostMeter` locks worst-case `(estimated_input + max_output)` USD against both the request cap and global `TOTAL_BUDGET_USD` — returning HTTP `402` cleanly before overspending, then settling actual token spend once the provider responds.
 - **Smart retries & deadline failover (`router.py`)**: If rate-limit wait exceeds `RATE_LIMIT_MAX_WAIT_S`, traffic shifts straight to the next fallback; primaries with backups are capped at `<= 50%` of remaining request deadline so slow primaries don't starve fallbacks.
 - **Single-flight deduplication (`response_cache.py`)**: Concurrent identical requests share one upstream run via SHA-256 key locking (`X-Cache: miss` vs `hit`).
+- **Verified 25-concurrent-request run ([reports/load_test_25.json](reports/load_test_25.json))**: Real parallel burst against live endpoints completed **`25/25` requests (`0` failed, `$0.1018` total)**, cleanly diverting `49` rate-limited `nemotron-super` calls to fallback while enforcing `max_requests_in_any_60s == 15 == rpm_limit` (`rate_limits_respected: true`, `token_totals_match: true`, `cost_overruns: 0`).
 
 ---
 
 ## 7. Optimization, Benchmarks & Metrics
 
-`eval/scenarios.jsonl` contains **31 scenarios** (`10` `plan`, `12` `not_allowed`, `9` `amended`, `5` `unsettled`, including `6` held-out cases excluded from `optimize`).
+`eval/scenarios.jsonl` contains **32 scenarios** (`10` `plan`, `13` `not_allowed`, `9` `amended`, `5` `unsettled`, including `7` held-out cases excluded from `optimize` — among them [Doc-16 holdout `s32`](eval/scenarios.jsonl)).
 
 ### Commands
 
@@ -209,34 +218,39 @@ uv run python -m optimize --eval eval/scenarios.jsonl --min-quality 0.8 --budget
 uv run python -m compliance_agent.cli eval --retrieval-only --label ret
 
 # 3. Full external-judge evaluation -> writes reports/eval.csv
-uv run python -m eval.run --label run --judge gpt-oss-120b
+uv run python -m eval.run --label run --judge qwen4-35b
 
 # 4. 25+ concurrent stress & cache benchmarks
-uv run python -m compliance_agent.cli load-bench --concurrency 25 --primary nemotron-super --fallback nemotron-nano
+uv run python -m compliance_agent.cli load-bench --concurrency 25 --primary nemotron-super --fallback qwen4-35b nemotron-ultra --ids s01,s02,s03,s04,s05
 uv run python -m compliance_agent.cli cache-bench --concurrency 25
 ```
 
 ### How Metrics Are Defined
 
-- **`accuracy`**: Judge-verified `key_points` coverage + expected section/behavior checks (`not_allowed` vs `open_questions`) minus penalties for `must_not_include` / `must_not_rely_on` errors.
-- **`hallucination_rate`**: `unsupported_final_claims / final_claims` — claims whose quote fails fuzzy matching or judge support verification.
+- **`accuracy`**: `max(0.0, (covered - violated) / total_key_points)` — share of scenario `key_points` judged covered minus any `must_not_include` (`forbidden_stated`) penalties. (`not_allowed_detection_pct`, `open_question_detection_pct`, `citation_recall_pct`, and `stale_citations` on `must_not_rely_on` documents are tracked and reported separately.)
+- **`hallucination_rate`**: `unsupported_final_claims / final_claims` — claims whose quote fails fuzzy matching or judge support verification (`keep_on_error=False`; any claim whose support check fails/times out is excluded from checked output).
 - **`quality`**: `accuracy * (1 - hallucination_rate)` — compared against `--min-quality`.
 - **`cost_per_answer_usd` & `p50` / `p95`**: Settled token spend from `CostMeter` (including retries/fallbacks) and end-to-end API latencies.
 
-### Measured Results (`reports/optimize.csv` & `reports/eval.csv`)
+### Measured Results (`reports/optimize.csv`, `reports/eval.csv`, Before vs. After on Same Judge `qwen4-35b`)
 
-`optimize` sorts usable candidates by blended token price, screens cheap configurations on `6` pilot scenarios, and confirms passing candidates on the `25` non-holdout scenarios (`qwen4-35b` cross-family judge):
+`optimize` runs a judge preflight ping first (preventing wasted candidate spend if no judge key works), sorts usable candidates by blended token price, screens on `6` pilot scenarios, and confirms passing combinations on the `25` non-holdout scenarios under cross-family judge `qwen4-35b`:
 
-| Run / Stage | Understand / Draft / Verify | Scenarios | Accuracy | Hallucination | Quality | Cost / Answer | Selected |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `optimize` pilot | `nano / nano / nano` | `6` | `0.0%` | `0.0%` | `0.000` | `$0.00000` | No |
-| `optimize` pilot | `nano / super / nano` | `6` | `41.1%` | `0.0%` | `0.411` | `$0.00371` | No |
-| `optimize` pilot | `nano / super / super` | `6` | `16.7%` | `6.2%` | `0.156` | `$0.00548` | No |
-| `optimize` pilot | `super / super / nano` | `6` | `80.0%` | `1.0%` | `0.792` | `$0.00432` | Candidate |
-| **`optimize` full** | **`super / super / nano`** | **`25`** | **`84.9%`** | **`0.7%`** | **`0.843`** | **`$0.00404`** | **Yes** |
-| **Final `eval31` (`gpt-oss-120b` judge)** | **`super / super / nano`** | **`31`** | **`91.9%`** | **`2.6%`** | **`0.895`** | **`$0.00469`** | **Active (`config/selected.yaml`)** |
+| Run / Stage | Understand / Draft / Verify | Scenarios | Accuracy | Hallucination | Quality | Cost / Answer | Latency (p50 / p95) | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `optimize` pilot | `nano / nano / nano` | `6` | `50.3%` | `4.2%` | `0.482` | `$0.00161` | `58.6s / 97.9s` | Failed `< 0.80` |
+| `optimize` pilot | `nano / super / nano` | `6` | `91.1%` | `0.0%` | `0.911` | `$0.00426` | `29.6s / 100.1s` | Pilot pass |
+| **`optimize` full** | **`nano / super / nano`** | **`25`** | **`88.5%`** | **`0.2%`** | **`0.882`** | **`$0.00416`** | **`60.8s / 93.1s`** | **Selected (`selected.yaml`)** |
+| **Before (`eval32-baseline`, `qwen4-35b` judge)** | **`ultra / ultra / ultra`** | **`32`** | **`84.5%`** | **`0.5%`** | **`0.840`** | **`$0.01719`** | **`72.6s / 130.8s`** | Uniform flagship baseline (verified `draft` fallback) |
+| **After (`eval32-optimized`, `qwen4-35b` judge)** | **`nano / super / nano`** | **`32`** | **`84.3%`** | **`0.7%`** | **`0.837`** | **`$0.00375`** | **`46.2s / 88.2s`** | **Final active pipeline (`0` forbidden, 78.2% cheaper)** |
 
-*(In the final 31-scenario run, key-point coverage was `92.7%`, unsupported final claims were `14/532`, total spend was `$0.1454`, and latencies were `54.8s` p50 / `116.9s` p95.)*
+*(Full per-scenario metrics sit in [reports/eval.csv](reports/eval.csv); holdout accuracy on `eval32-optimized` reached `81.2%` vs. `70.5%` on baseline, with `0` stale citations and `100%` not-allowed / open-question detection on both runs.)*
+
+### Full Verified Answers to the 3 Example Scenarios
+
+- [Example 1 — Broker Retail Python API (`s01`)](examples/example_1_retail_api.json) (`83.3%` accuracy, `0` forbidden claims, `0/27` unsupported claims)
+- [Example 2 — Black-Box RA Strategy Across Brokers (`s02`)](examples/example_2_blackbox_ra.json) (`80.0%` accuracy, `0` forbidden claims, `0/27` unsupported claims)
+- [Example 3 — Unregistered Fintech with Shared API Key (`s03`)](examples/example_3_fintech_shared_key.json) (`100.0%` accuracy, `0` forbidden claims, `0/22` unsupported claims)
 
 ---
 
@@ -277,7 +291,7 @@ with ComplianceAgentClient("http://localhost:8000") as client:
 ## 9. Tests
 
 ```bash
-docker compose run --rm planner pytest                             # full 200 backend & Doc 03 OCR tests in Docker
+docker compose run --rm planner pytest                             # full 206 backend & Doc 03 OCR tests in Docker
 uv run pytest                                                    # local backend suites (install tesseract-ocr for Doc 03 OCR)
 pip install ./client && pytest client/tests                      # 46 Python SDK unit & retry contract tests
 (cd frontend && npm run lint && npm test && npm run build)       # oxlint, 8 Vitest checks, TypeScript + Vite bundle

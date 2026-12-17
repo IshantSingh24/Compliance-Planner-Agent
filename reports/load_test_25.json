@@ -1,0 +1,415 @@
+{
+  "summary": {
+    "concurrent_requests": 25,
+    "succeeded": 25,
+    "failed": {},
+    "wall_s": 300.1,
+    "latency_p50_s": 241.1,
+    "latency_p95_s": 300.1,
+    "chains": [
+      "nemotron-super",
+      "qwen4-35b",
+      "nemotron-ultra"
+    ],
+    "calls_served_by_fallback": 49,
+    "calls_diverted_at_rate_limit": {
+      "nemotron-super": 49
+    },
+    "models": {
+      "nemotron-super": {
+        "attempts": 75,
+        "ok": 67,
+        "errors": {
+          "LLMTimeout": 8
+        },
+        "max_requests_in_any_60s": 15,
+        "rpm_limit": 15
+      },
+      "qwen4-35b": {
+        "attempts": 62,
+        "ok": 49,
+        "errors": {
+          "LLMRateLimited": 13
+        },
+        "max_requests_in_any_60s": 15,
+        "rpm_limit": 15
+      }
+    },
+    "rate_limits_respected": true,
+    "token_totals_match": true,
+    "meter_input_tokens": 543579,
+    "meter_output_tokens": 101114,
+    "cost_overruns": 0,
+    "primary_timeout_s": null,
+    "rate_limit_max_wait_s": 60.0,
+    "request_timeout_s": 300.0
+  },
+  "requests": [
+    {
+      "id": "s01",
+      "ok": true,
+      "latency_ms": 181103,
+      "cost_usd": 0.003602,
+      "input_tokens": 25437,
+      "output_tokens": 4904,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s02",
+      "ok": true,
+      "latency_ms": 240925,
+      "cost_usd": 0.003403,
+      "input_tokens": 24312,
+      "output_tokens": 4431,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s03",
+      "ok": true,
+      "latency_ms": 180972,
+      "cost_usd": 0.003203,
+      "input_tokens": 24009,
+      "output_tokens": 4090,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s04",
+      "ok": true,
+      "latency_ms": 300055,
+      "cost_usd": 0.005051,
+      "input_tokens": 24288,
+      "output_tokens": 3959,
+      "models": [
+        "nemotron-super",
+        "nemotron-super",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s05",
+      "ok": true,
+      "latency_ms": 241331,
+      "cost_usd": 0.002771,
+      "input_tokens": 15288,
+      "output_tokens": 1446,
+      "models": [
+        "nemotron-super",
+        "nemotron-super",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s01",
+      "ok": true,
+      "latency_ms": 241257,
+      "cost_usd": 0.004268,
+      "input_tokens": 27397,
+      "output_tokens": 6205,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s02",
+      "ok": true,
+      "latency_ms": 181396,
+      "cost_usd": 0.004357,
+      "input_tokens": 25996,
+      "output_tokens": 5431,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s03",
+      "ok": true,
+      "latency_ms": 120939,
+      "cost_usd": 0.002391,
+      "input_tokens": 19542,
+      "output_tokens": 2895,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s04",
+      "ok": true,
+      "latency_ms": 180970,
+      "cost_usd": 0.003446,
+      "input_tokens": 24818,
+      "output_tokens": 3449,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s05",
+      "ok": true,
+      "latency_ms": 241739,
+      "cost_usd": 0.003041,
+      "input_tokens": 16494,
+      "output_tokens": 1637,
+      "models": [
+        "nemotron-super",
+        "nemotron-super",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s01",
+      "ok": true,
+      "latency_ms": 241136,
+      "cost_usd": 0.003606,
+      "input_tokens": 23653,
+      "output_tokens": 4399,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s02",
+      "ok": true,
+      "latency_ms": 241002,
+      "cost_usd": 0.003319,
+      "input_tokens": 25138,
+      "output_tokens": 4033,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s03",
+      "ok": true,
+      "latency_ms": 240920,
+      "cost_usd": 0.003567,
+      "input_tokens": 23960,
+      "output_tokens": 3617,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s04",
+      "ok": true,
+      "latency_ms": 300051,
+      "cost_usd": 0.005315,
+      "input_tokens": 25249,
+      "output_tokens": 4107,
+      "models": [
+        "nemotron-super",
+        "nemotron-super",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s05",
+      "ok": true,
+      "latency_ms": 241014,
+      "cost_usd": 0.002861,
+      "input_tokens": 15744,
+      "output_tokens": 1485,
+      "models": [
+        "nemotron-super",
+        "nemotron-super",
+        "qwen4-35b",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s01",
+      "ok": true,
+      "latency_ms": 190129,
+      "cost_usd": 0.005344,
+      "input_tokens": 24425,
+      "output_tokens": 5530,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b"
+      ]
+    },
+    {
+      "id": "s02",
+      "ok": true,
+      "latency_ms": 300051,
+      "cost_usd": 0.005075,
+      "input_tokens": 15784,
+      "output_tokens": 4926,
+      "models": [
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s03",
+      "ok": true,
+      "latency_ms": 300052,
+      "cost_usd": 0.004098,
+      "input_tokens": 15685,
+      "output_tokens": 4081,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b"
+      ]
+    },
+    {
+      "id": "s04",
+      "ok": true,
+      "latency_ms": 193610,
+      "cost_usd": 0.005556,
+      "input_tokens": 25195,
+      "output_tokens": 5698,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b"
+      ]
+    },
+    {
+      "id": "s05",
+      "ok": true,
+      "latency_ms": 300052,
+      "cost_usd": 0.003359,
+      "input_tokens": 14876,
+      "output_tokens": 2255,
+      "models": [
+        "nemotron-super",
+        "nemotron-super",
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s01",
+      "ok": true,
+      "latency_ms": 300053,
+      "cost_usd": 0.006163,
+      "input_tokens": 18982,
+      "output_tokens": 6150,
+      "models": [
+        "nemotron-super",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s02",
+      "ok": true,
+      "latency_ms": 189615,
+      "cost_usd": 0.004734,
+      "input_tokens": 23133,
+      "output_tokens": 4610,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b"
+      ]
+    },
+    {
+      "id": "s03",
+      "ok": true,
+      "latency_ms": 300053,
+      "cost_usd": 0.003968,
+      "input_tokens": 17421,
+      "output_tokens": 3136,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "nemotron-super"
+      ]
+    },
+    {
+      "id": "s04",
+      "ok": true,
+      "latency_ms": 243990,
+      "cost_usd": 0.006541,
+      "input_tokens": 30770,
+      "output_tokens": 7033,
+      "models": [
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b",
+        "qwen4-35b"
+      ]
+    },
+    {
+      "id": "s05",
+      "ok": true,
+      "latency_ms": 241288,
+      "cost_usd": 0.002777,
+      "input_tokens": 15983,
+      "output_tokens": 1607,
+      "models": [
+        "nemotron-super",
+        "nemotron-super",
+        "qwen4-35b",
+        "qwen4-35b",
+        "nemotron-super"
+      ]
+    }
+  ]
+}

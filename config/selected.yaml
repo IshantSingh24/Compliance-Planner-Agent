@@ -1,23 +1,26 @@
-generated_at: '2026-12-15T16:42:15Z'
+generated_at: '2026-12-17T06:26:53Z'
 min_quality: 0.8
 met_min_quality: true
 steps:
-  understand: nemotron-super
+  understand: nemotron-nano
   draft: nemotron-super
   verify: nemotron-nano
 fallbacks:
   understand:
-  - nemotron-nano
+  - nemotron-super
+  - nemotron-ultra
   draft:
+  - nemotron-ultra
   - nemotron-nano
   verify:
   - nemotron-super
+  - nemotron-ultra
 metrics:
   judge_model: qwen4-35b
   stage: full
-  quality: 0.843
-  accuracy: 0.849
-  hallucination_rate: 0.007
-  cost_per_answer_usd: 0.004036
-  p50_ms: 86500
-  p95_ms: 219500
+  quality: 0.882
+  accuracy: 0.885
+  hallucination_rate: 0.002
+  cost_per_answer_usd: 0.004161
+  p50_ms: 60800
+  p95_ms: 93100

@@ -1,6 +1,4 @@
 stage,understand,draft,verify,quality,accuracy,hallucination_rate,cost_per_answer_usd,p50_ms,p95_ms,scenarios_run,search_cost_usd,cap_refusals,passed,selected
-pilot,nemotron-nano,nemotron-nano,nemotron-nano,0.0,0.0,0.0,0.0,0,0,6,0.0,0,False,False
-pilot,nemotron-nano,nemotron-super,nemotron-nano,0.411,0.411,0.0,0.003712,87300,145900,6,0.012126,0,False,False
-pilot,nemotron-super,nemotron-super,nemotron-nano,0.792,0.8,0.01,0.004321,72400,94800,6,0.028263,0,False,False
-pilot,nemotron-nano,nemotron-super,nemotron-super,0.156,0.167,0.062,0.005476,49100,49100,6,0.005962,0,False,False
-full,nemotron-super,nemotron-super,nemotron-nano,0.843,0.849,0.007,0.004036,86500,219500,25,0.111494,0,True,True
+pilot,nemotron-nano,nemotron-nano,nemotron-nano,0.482,0.503,0.042,0.001607,58600,97900,6,0.01118,0,False,False
+pilot,nemotron-nano,nemotron-super,nemotron-nano,0.911,0.911,0.0,0.00426,29600,100100,6,0.028339,0,True,False
+full,nemotron-nano,nemotron-super,nemotron-nano,0.882,0.885,0.002,0.004161,60800,93100,25,0.114629,0,True,True

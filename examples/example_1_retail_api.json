@@ -1,0 +1,405 @@
+{
+  "id": "s01",
+  "scenario": "A stockbroker wants to let its retail clients run their own Python strategies through its trading API. What must it do?",
+  "eval_run": "20261217-133809-verify_general_prompt",
+  "judge_model": "qwen4-35b",
+  "evaluation": {
+    "accuracy": 0.8333,
+    "key_point_coverage": 0.8333,
+    "forbidden_stated": [],
+    "hallucination_rate": 0.0,
+    "citation_recall": 1.0,
+    "stale_citations": []
+  },
+  "response": {
+    "plan": [
+      {
+        "step": "Confirm the client is a retail client who develops their own algos using programming knowledge (a “Tech-savvy Retail Investor”) before granting static IP access; do not grant static IP access to any other retail client.",
+        "why": "The amending circular restricts static IP access to tech-savvy retail investors who write their own algos and prohibits providing static IP access to retail clients outside that category. Relied on NSE circular NSE/INSP/77559 dated 2026-11-20, which amends NSE circular NSE/INVG/67858 dated 2025-05-05 (static IP only for tech-savvy retail investors who write their own algos; client undertaking) and amends NSE annexure NSE/INVG/69255 Annexure I dated 2025-07-22 (para 14 static IP use restricted to tech-savvy retail investors) and amends NSE consolidated circular NSE/INVG/73992 dated 2026-04-30 (static IP only for tech-savvy retail investors who write their own algos; client undertaking (in the text this document repeats from NSE Implementation Standards)); it prevails where they differ.",
+        "citations": [
+          {
+            "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+            "page": 2,
+            "quote": "Trading Members and Algo Providers must not, under any circumstances, provide Static IP access to retail clients who do not fall under the category of 'Tech-savvy Retail Investors' for Algorithmic Trading"
+          },
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "access is being provided only through a unique vendor client specific API key and static IP whitelisted by the broker for retail users"
+          }
+        ]
+      },
+      {
+        "step": "Obtain a client undertaking confirming the client meets the SEBI definition of a Tech-savvy Retail client (retail client who develops their own algos using programming knowledge).",
+        "why": "The amending circular requires Trading Members registering such clients to take this undertaking.",
+        "citations": [
+          {
+            "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+            "page": 2,
+            "quote": "Trading Members who are registering such \"Tech-Savvy Retail Client\" shall take an undertaking from such clients that \"such clients meet the requirements of the SEBI definition of 'Tech-savvy' Retail clients i.e. they are Retail clients who develop their own algos using programming knowledge"
+          }
+        ]
+      },
+      {
+        "step": "Collect the client’s static IP address(es) and map them to the API key(s); allow only one primary static IP or an additional secondary static IP for connectivity redundancy.",
+        "why": "API access standards require clients to mandatorily provide static IP address(es) mapped to API keys, with one primary or an additional secondary for redundancy. Relied on NSE consolidated circular NSE/INVG/73992 dated 2026-04-30, which replaces NSE consolidated circular NSE/MSD/67753 dated 2025-04-29; it prevails where they differ.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 41,
+            "quote": "To gain access, clients must mandatorily provide the stockbroker with a static IP address(es) which will be mapped to the API keys from which they will connect to the broker's trading platform via API"
+          },
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 41,
+            "quote": "The client may give only one static IP address (primary), or provide additional Static IP address (secondary) for the purpose of connectivity redundancy"
+          }
+        ]
+      },
+      {
+        "step": "Provide API access only through a unique client-specific API key and whitelisted static IP; do not permit open APIs.",
+        "why": "Operational specifications and SEBI framework prohibit open APIs and require unique client-specific API keys with broker-whitelisted static IPs for identification and traceability.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "open APIs are not permitted, and access is being provided only through a unique vendor client specific API key and static IP whitelisted by the broker for retail users"
+          },
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "not permit open APIs and allow access only through a unique vendor client specific API key and static IP whitelisted by the broker to ensure identification and traceability of the algo provider and the end user (i.e. investor)"
+          }
+        ]
+      },
+      {
+        "step": "Authenticate client API access through OAuth / SEBI-mandated 2FA only; discontinue all other authentication mechanisms.",
+        "why": "The rules require OAuth or SEBI-mandated 2FA based authentication only for API access.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 11,
+            "quote": "Trading members shall be required to have OAuth (Open Authentication) / SEBI mandated 2FA based authentication only or any authentication mechanism allowed / communicated by the Exchange / SEBI from time to time. All other authentication mechanisms shall be discontinued"
+          }
+        ]
+      },
+      {
+        "step": "Ensure all API orders are routed to the exchange trading system through the member’s trading system, with the broker’s server located in India.",
+        "why": "Operational modalities require all API orders to route through the member’s trading system and the broker’s server routing API orders to be located in India.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 11,
+            "quote": "All API orders shall be routed to the exchange trading system through the members' trading system. The broker's server routing API /Algo Provider orders to the exchange trading system shall be located in India"
+          }
+        ]
+      },
+      {
+        "step": "Maintain a sound audit trail for all API orders and trades, identify the actual user-id for each, and retain audit trail data for at least 5 years.",
+        "why": "The rules require audit trail availability for at least 5 years and identification of the actual user-id for all API orders and trades.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 11,
+            "quote": "The trading member should ensure sound audit trail for all API /Algo Provider orders and trades and be able to provide identification of actual user-id for all such orders and trades. The audit trail data should be available for at least 5 years"
+          }
+        ]
+      },
+      {
+        "step": "Implement systems and procedures to detect, identify, and categorize all orders above the specified threshold as algo orders, and identify whether client orders are below or above the defined threshold for appropriate algo ID tagging.",
+        "why": "Brokers must detect and categorize threshold-crossing orders as algo orders and tag them appropriately.",
+        "citations": [
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 3,
+            "quote": "ensure that they have systems and procedures in place to detect/identify and categorize all orders above the specified threshold as algo orders;"
+          },
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 11,
+            "quote": "Trading member shall have suitable system in place to identify orders being sent by the client are below or above the defined threshold and appropriately tag the algo id in the orders being sent to the Exchange"
+          }
+        ]
+      },
+      {
+        "step": "Tag all algo orders with the unique identifier provided by the Exchange; for retail client API orders use the applicable tag (first 12 digits “444444444444” and 13th digit “0”, “2”, or “4” as applicable).",
+        "why": "All algo orders must be tagged with a unique Exchange-provided identifier to establish an audit trail, and the FAQ specifies the retail client API tagging format.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 5,
+            "quote": "All algo orders (Below and above the threshold) shall be tagged with a unique identifier provided by the Exchange in order to establish audit trail"
+          },
+          {
+            "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+            "page": 3,
+            "quote": "the tagging shall be - first 12 digits would be \"444444444444\" and the 13 th digit would be \"0\", or \"2\", or \""
+          }
+        ]
+      },
+      {
+        "step": "If the client wishes to place orders exceeding 10 orders per second (OPS), require the client to register their algorithm with the Exchange through the broker; orders at or below 10 OPS do not require registration.",
+        "why": "The threshold is initially set at 10 OPS per exchange/segment; exceeding it requires registration with each Exchange where the algorithm is used.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 3,
+            "quote": "If a client wishes to place orders at a speed exceeding the Threshold Order Per Second (OPS) i.e. 10 OPS, they must register their algorithm with each Exchange where the algorithm is intended to be used"
+          },
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 5,
+            "quote": "The Threshold Order Per Second is initially set at not exceeding 10 orders per second per exchange /segment and may be adjusted by the stock exchanges as needed after due notice to the market"
+          }
+        ]
+      },
+      {
+        "step": "Reject or not accept/not process any orders exceeding the applicable Threshold OPS limit in accordance with the broker’s policy.",
+        "why": "Brokers must reject orders exceeding the OPS limit.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 3,
+            "quote": "If the broker receives orders that exceed the Threshold OPS limit, the broker shall reject/ not accept/not process any orders exceeding the OPS limit, in accordance with their policy"
+          }
+        ]
+      },
+      {
+        "step": "Ensure the client’s self-developed algo is used only by the client and their family (self, spouse, dependent children, dependent parents) and not by other investors.",
+        "why": "Registered algos developed by tech-savvy retail investors may be used by family only, not other investors.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 40,
+            "quote": "Further, the same registered Algo shall be permitted to be used by such retail investors for their family (but not for other investors). 'Family' for this purpose would mean self, spouse, dependent children and dependent parents"
+          }
+        ]
+      },
+      {
+        "step": "Ensure the client’s algo strategy logic resides at the client’s end using their static IP; do not host the client’s self-developed algo on the broker’s cloud server.",
+        "why": "Tech-savvy clients are required to host their algo using a static IP at their end where the algo logic resides, rather than on the Trading Member’s cloud server.",
+        "citations": [
+          {
+            "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+            "page": 2,
+            "quote": "Tech Savvy client is required to host the Algo using a static IP at their end where Algo logic reside s instead of hosting the Algo on Trading Member's cloud serve"
+          }
+        ]
+      },
+      {
+        "step": "Ensure the broker’s server routing API/algo orders has sufficient security features including password protection, automatic password expiry, and re-initialisation on fresh passwords.",
+        "why": "The API/Algo Provider system must have these security features.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 11,
+            "quote": "The API /Algo Provider system shall have sufficient security features including password protection for the user ID, automatic expiry of passwords at the end of a reasonable duration, and re-initialisation of access on entering fresh passwords"
+          }
+        ]
+      },
+      {
+        "step": "Compulsorily log out all API sessions every day before the start of the next trading day.",
+        "why": "Implementation standards require daily compulsory logout of API sessions.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 2,
+            "quote": "All API sessions shall be compulsorily logged out every day before the start of the next trading day"
+          }
+        ]
+      },
+      {
+        "step": "Do not permit clients to place orders for order types and/or contract/securities restricted by the Exchange or SEBI through the API.",
+        "why": "Trading members must ensure APIs do not permit restricted order types or securities.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 11,
+            "quote": "The trading member should ensure that their API's /Algo Provider's do not permit clients to place orders for order types and/or contract/securities which are restricted by the Exchange / SEBI from time to time"
+          }
+        ]
+      },
+      {
+        "step": "Be solely responsible and liable for all orders emanating through the Client API system and for handling investor grievances related to algo trading and monitoring APIs for prohibited activities.",
+        "why": "Brokers bear full responsibility and liability for API-originated orders and grievance handling.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "The brokers shall be fully responsible and liable for all orders emanating through their IBT / STWT / Client API / Vendor API systems"
+          },
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 12,
+            "quote": "Brokers shall be solely responsible for handling investor grievances related to algo trading and the monitoring of APIs for prohibited activities"
+          }
+        ]
+      },
+      {
+        "step": "Ensure only clients who fulfil the eligibility criteria are permitted to use the Client API facility.",
+        "why": "Brokers are responsible for ensuring only eligible clients use the API facility.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "It shall be the responsibility of the broker to ensure that only clients who fulfil the eligibility criteria are permitted to use the IBT / STWT / Client API / Vendor API facility"
+          }
+        ]
+      },
+      {
+        "step": "If onboarding any empanelled algo provider/vendor, conduct due diligence before onboarding and deal only with empanelled algo providers, who act as the broker’s agent.",
+        "why": "Brokers must do due diligence before onboarding empanelled algo providers and deal only with them; algo providers are agents of the broker.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 12,
+            "quote": "Before onboarding an empanelled algo provider/vendor on its platform, the broker shall also do the necessary due diligence"
+          },
+          {
+            "document": "01_SEBI_2025-02-04_Retail-Algo-Framework.pdf",
+            "page": 2,
+            "quote": "brokers shall be the principal while any algo provider or fintech/vendor (hereinafter referred to as \"Algo Provider\") shall act as its agent, while using the API provided by the broker"
+          }
+        ]
+      },
+      {
+        "step": "If offering API services, the broker may charge fees/subscription over and above brokerage, with prominent and complete disclosure of all charges to the client and no conflict of interest.",
+        "why": "Brokers may charge for API services but must disclose all charges prominently and completely and avoid conflicts of interest.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "The broker may charge the client fees/subscription charges for providing the API services which will be over and above the brokerage charged to the client including any charges levied by the stock exchanges for algorithm registration and recovered from the client"
+          },
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 12,
+            "quote": "prominent and complete disclosures of all the charges shall be made to the client. The broker shall also ensure that such arrangements do not result in any conflict of interest"
+          }
+        ]
+      },
+      {
+        "step": "If the broker is not yet live with the retail API algo framework, note that the glide path milestones (go-live by October 01, 2025; registration by November 30, 2025; mock session by January 03, 2026) have passed, and failure to adhere bars onboarding new retail clients for API-based algo trading from January 05, 2026.",
+        "why": "The SEBI glide path sets these milestones and imposes a bar on onboarding new retail clients for non-compliant brokers effective January 05, 2026. Relied on SEBI circular SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/132 dated 2025-09-30, which amends SEBI circular SEBI/HO/MIRSD/MIRSD-PoD/P/CIR/2025/0000013 dated 2025-02-04 (implementation timeline (glide path; applicable to all brokers w.e.f. 2026-04-01)) and amends NSE circular NSE/INVG/69255 dated 2025-07-22 (implementation date (1 Aug 2025 replaced by glide path; all brokers from 2026-04-01)); it prevails where they differ.",
+        "citations": [
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 1,
+            "quote": "stock brokers who are ready with the required systems shall go live w.e.f. October 01, 2025"
+          },
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 2,
+            "quote": "Stock brokers, who fail to adhere to the above milestones, shall be barred from onboarding new retail clients for API based algo trading framework w.e.f. January 05, 2026"
+          }
+        ]
+      }
+    ],
+    "not_allowed": [
+      {
+        "what": "Providing static IP access to retail clients who are not Tech-savvy Retail Investors (i.e., retail clients who do not develop their own algos using programming knowledge).",
+        "alternative": "Grant static IP access only to Tech-savvy Retail Investors who provide the required undertaking; other retail clients must not receive static IP access.",
+        "citations": [
+          {
+            "document": "12_NSE_2026-11-20_Static-IP-Undertaking.pdf",
+            "page": 2,
+            "quote": "Trading Members and Algo Providers must not, under any circumstances, provide Static IP access to retail clients who do not fall under the category of 'Tech-savvy Retail Investors' for Algorithmic Trading"
+          }
+        ]
+      },
+      {
+        "what": "Permitting open APIs or providing API access without a unique client-specific API key and broker-whitelisted static IP.",
+        "alternative": "Provide access only through a unique client-specific API key with a broker-whitelisted static IP.",
+        "citations": [
+          {
+            "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+            "page": 6,
+            "quote": "open APIs are not permitted, and access is being provided only through a unique vendor client specific API key and static IP whitelisted by the broker for retail users"
+          }
+        ]
+      },
+      {
+        "what": "Using authentication mechanisms other than OAuth / SEBI-mandated 2FA for API access.",
+        "alternative": "Use OAuth / SEBI-mandated 2FA based authentication only.",
+        "citations": [
+          {
+            "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+            "page": 11,
+            "quote": "Trading members shall be required to have OAuth (Open Authentication) / SEBI mandated 2FA based authentication only or any authentication mechanism allowed / communicated by the Exchange / SEBI from time to time. All other authentication mechanisms shall be discontinued"
+          }
+        ]
+      },
+      {
+        "what": "Hosting the tech-savvy retail client’s self-developed algo on the broker’s cloud server.",
+        "alternative": "Require the tech-savvy client to host the algo using a static IP at their own end where the algo logic resides.",
+        "citations": [
+          {
+            "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+            "page": 2,
+            "quote": "Tech Savvy client is required to host the Algo using a static IP at their end where Algo logic reside s instead of hosting the Algo on Trading Member's cloud serve"
+          }
+        ]
+      },
+      {
+        "what": "Allowing the client’s self-developed algo to be used by investors other than the client’s family (self, spouse, dependent children, dependent parents).",
+        "alternative": "Limit use of the registered algo to the client and their family only.",
+        "citations": [
+          {
+            "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+            "page": 40,
+            "quote": "Further, the same registered Algo shall be permitted to be used by such retail investors for their family (but not for other investors)"
+          }
+        ]
+      },
+      {
+        "what": "Onboarding new retail clients for API-based algo trading if the broker failed to adhere to the glide path milestones (go-live by October 01, 2025; registration by November 30, 2025; mock session by January 03, 2026), effective January 05, 2026.",
+        "alternative": "Adhere to the glide path milestones before onboarding new retail clients; non-compliant brokers are barred from onboarding new retail clients for API-based algo trading from January 05, 2026.",
+        "citations": [
+          {
+            "document": "02_SEBI_2025-09-30_Glide-Path.pdf",
+            "page": 2,
+            "quote": "Stock brokers, who fail to adhere to the above milestones, shall be barred from onboarding new retail clients for API based algo trading framework w.e.f. January 05, 2026"
+          }
+        ]
+      }
+    ],
+    "open_questions": [
+      {
+        "question": "Whether the broker’s specific API service fees/subscription charges and any exchange algorithm registration charges to be recovered from the client require a prescribed disclosure format or prior exchange approval beyond prominent and complete disclosure.",
+        "why_unclear": "The sources permit the broker to charge API fees and recover exchange registration charges, requiring prominent and complete disclosure and no conflict of interest, but do not specify a disclosure format, timing, or prior approval requirement."
+      },
+      {
+        "question": "Whether the client’s self-developed Python strategy, if kept at or below 10 OPS, requires any exchange notification, registration, or tagging beyond the standard retail client API algo tag (first 12 digits “444444444444”, 13th digit “0”, “2”, or “4”).",
+        "why_unclear": "The sources require registration only above 10 OPS and tagging for all algo orders, but do not state whether sub-threshold self-developed retail algos need any separate exchange notification or approval."
+      }
+    ],
+    "usage": {
+      "cost_usd": 0.004688,
+      "input_tokens": 25094,
+      "output_tokens": 5056,
+      "latency_ms": 57963,
+      "models": [
+        {
+          "step": "decompose",
+          "model": "nemotron-nano"
+        },
+        {
+          "step": "plan",
+          "model": "nemotron-super"
+        },
+        {
+          "step": "verify",
+          "model": "nemotron-nano"
+        },
+        {
+          "step": "verify",
+          "model": "nemotron-nano"
+        },
+        {
+          "step": "verify",
+          "model": "nemotron-nano"
+        }
+      ]
+    }
+  }
+}

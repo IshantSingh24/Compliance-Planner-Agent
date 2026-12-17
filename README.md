@@ -39,10 +39,8 @@ Throwing raw PDFs at a generic vector database fails immediately on this corpus 
 ### Workflow & Low-Level Architecture
 
 ![System Workflows](docs/images/workflows.png)
-*Editable Excalidraw source: [docs/diagram/workflows.excalidraw](docs/diagram/workflows.excalidraw)*
 
 ![Low-Level Design](docs/images/lld.png)
-*Editable Excalidraw source: [docs/diagram/lld.excalidraw](docs/diagram/lld.excalidraw)*
 
 Every `POST /v1/plan` call runs four clear stages (detailed module notes in [docs/architecture.md](docs/architecture.md)):
 
@@ -63,14 +61,39 @@ Every `POST /v1/plan` call runs four clear stages (detailed module notes in [doc
 
 ### Option A: Docker Compose (Recommended — Zero Host Dependencies)
 
-You only need **Docker + Docker Compose**. Everything (Node Web UI build, Python 3.13, `tesseract-ocr`, embedding cache, and index verification) runs inside the container.
+**What you need on your machine:**
+- **Docker Engine** + **Docker Compose v2** (`docker compose version`)
+- Port **`8000`** available on localhost
+- **At least one LLM API key** (`NVIDIA_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, or any OpenAI-compatible/Ollama key configured in [config/models.yaml](config/models.yaml); `docker-compose.yml` maps `host.docker.internal` automatically so local Ollama endpoints like `http://host.docker.internal:11434/v1` work from inside the container)
+
+Everything else (Node Web UI build, Python `3.13`, `tesseract-ocr`, embedding cache, and SHA-256 index check) is built inside the container.
+
+**1. Configure your API key(s):**
 
 ```bash
-cp .env.example .env          # add NVIDIA_API_KEY, GROQ_API_KEY, or ANTHROPIC_API_KEY
-docker compose up --build     # builds UI, checks SHA-256 index, serves API + UI at http://localhost:8000
+cp .env.example .env
+# Edit .env and set at least one provider key (e.g., NVIDIA_API_KEY, GROQ_API_KEY, or your custom models.yaml key).
 ```
 
-Test a live scenario right away:
+**2. Build and start the service:**
+
+```bash
+docker compose up --build        # foreground logs (use -d to run in background)
+```
+
+*(First cold build downloads Python/Node layers and the ~209 MB `BAAI/bge-base-en-v1.5` embedding cache once; subsequent builds reuse layers and finish in ~20s. `./config` and `./reports` are bind-mounted from the host, so editing `config/models.yaml` or reading `reports/` requires no image rebuild, while Web UI run history persists across restarts in the `history` Docker volume.)*
+
+**3. Verify the container is healthy and see which models are active:**
+
+```bash
+curl http://localhost:8000/health      # -> {"status":"ok"}
+curl http://localhost:8000/v1/models   # lists configured models, usable key status, and active step chains
+```
+
+**4. Use the product:**
+
+- **Web UI Workbench:** Open **`http://localhost:8000/`** in your browser to run scenarios, view `Plan` / `Not Allowed` / `Open Questions` cards, inspect verbatim verified citations, check per-request token/USD cost, and revisit saved history.
+- **REST API (`POST /v1/plan`):**
 
 ```bash
 curl -X POST http://localhost:8000/v1/plan \
@@ -78,9 +101,22 @@ curl -X POST http://localhost:8000/v1/plan \
   -d '{"scenario": "A fintech app without SEBI registration wants to route orders via one shared broker API key.", "max_cost_usd": 0.05}'
 ```
 
-Open **`http://localhost:8000/`** in your browser for the React workbench UI (scenario presets, inline verified citations, token/USD telemetry, and saved run history).
+- **Run CLI tasks inside Docker (`optimize`, `eval`, `ask`, `pytest`):**
 
-> **Why Docker rebuilds stay fast (~20s):** The repository includes a Tesseract-complete [data/index/](data/index) (`chunks.jsonl`, `embeddings.npy`, `meta.json` — `~5.9 MB`). During `cli ingest`, `store.py` checks `corpus_sha256`, `manifest_sha256`, and `ocr_engine`; if nothing changed, ingestion finishes in ~`3.5s`. Add or edit a document in `documents/` and it automatically re-extracts while reusing embeddings for unchanged chunks (`--force` recomputes everything). Note: on a brand-new host with zero Docker layer cache, the first image build will also download base OS/Python/Node packages and `BAAI/bge-base-en-v1.5` (`~209 MB`) once.
+```bash
+# Ask a single question from CLI
+docker compose run --rm planner python -m compliance_agent.cli ask \
+  "A broker wants to let retail clients run Python algos via API." --show-sources
+
+# Run model optimization / full evaluation (outputs write directly to host ./config and ./reports)
+docker compose run --rm planner python -m optimize --eval eval/scenarios.jsonl --min-quality 0.8 --budget-usd 5
+docker compose run --rm planner python -m eval.run --label run
+
+# Stop containers (`docker compose down -v` also clears saved UI history DB)
+docker compose down
+```
+
+> **Note on host DNS & fast rebuilds:** The repo includes a Tesseract-complete [data/index/](data/index) (`chunks.jsonl`, `embeddings.npy`, `meta.json` — `~5.9 MB`). During startup/ingest, `store.py` checks `corpus_sha256`, `manifest_sha256`, and `ocr_engine`; if unchanged, ingest skips work in ~`3.5s` (`docker compose run --rm planner python -m compliance_agent.cli ingest --force` rebuilds from scratch). If running on a Linux host whose Docker bridge hits DNS errors (`127.0.0.53` / IPv6), run with `--network=host` as shown in [Troubleshooting](#10-troubleshooting).
 
 ### Option B: Local Python + Web UI (`uv`)
 

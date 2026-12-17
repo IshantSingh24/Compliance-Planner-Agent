@@ -471,3 +471,46 @@ def test_the_request_ends_within_a_second_of_its_deadline_even_when_every_call_u
     assert [s.step for s in result.response.plan] == ["Get ISO 27001 within 3 months"]
     assert clock.now - 1000.0 <= 301.0
     assert all(timeout <= 300.0 for _, _, timeout in seen)
+
+
+def test_resolve_chains_falls_back_when_selected_models_lack_api_keys(tmp_path, monkeypatch, caplog) -> None:
+    from compliance_agent.runtime import resolve_chains
+
+    monkeypatch.delenv("NV_KEY", raising=False)
+    monkeypatch.setenv("NUBRA_KEY", "sk-test")
+    nv = ModelConfig("nemotron-super", "openai", "http://nv/v1", "NV_KEY", "nv", 0.15, 0.5, 15, 400_000)
+    nubra = ModelConfig("nubra-oai", "openai", "http://oai/v1", "NUBRA_KEY", "gpt-5", 0.5, 2.0, 60, 100_000)
+    sel = tmp_path / "selected.yaml"
+    sel.write_text("steps: {understand: nemotron-super, draft: nemotron-super, verify: nemotron-super}\n")
+    with caplog.at_level("WARNING"):
+        chains = resolve_chains([nv, nubra], None, sel)
+    for step in STEPS:
+        assert "nubra-oai" in chains[step]
+    assert "no API key set" in caplog.text
+
+
+def test_decompose_headroom_allows_thinking_models() -> None:
+    from compliance_agent.agent import DECOMPOSE_MAX_TOKENS
+
+    assert DECOMPOSE_MAX_TOKENS >= 3072
+
+
+def test_fix_registration_parties_does_not_rewrite_across_clauses() -> None:
+    from compliance_agent.agent import fix_registration_parties
+    from compliance_agent.contracts import Citation, NotAllowed, PlanResponse, Usage
+
+    resp = PlanResponse(
+        plan=[],
+        not_allowed=[
+            NotAllowed(
+                what="Shared key",
+                alternative="Become an Exchange-empaneled Algo Provider, partners with a broker as principal.",
+                citations=[Citation(document=CRITERIA, page=3, quote="empaneled")],
+            )
+        ],
+        open_questions=[],
+        usage=Usage(),
+    )
+    audit: list[dict] = []
+    fix_registration_parties(resp, lambda _d, _p: [Chunk("05:p3:c0", CRITERIA, 3, "3", "shall be empaneled with exchange.")], audit)
+    assert "partners with a broker as principal" in resp.not_allowed[0].alternative

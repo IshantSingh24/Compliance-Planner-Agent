@@ -283,3 +283,28 @@ def test_key_missing_its_closing_quote_is_repaired_but_quoted_text_is_untouched(
     out = extract_json_object(raw)
     assert out["results"][1] == {"id": 2, "settled": False}
     assert out["note"] == "Note: keep this"
+
+
+def test_openai_auto_retries_max_completion_tokens_and_sampling_400() -> None:
+    sent: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        sent.append(payload)
+        if "max_tokens" in payload or "temperature" in payload:
+            return httpx.Response(
+                400,
+                json={"error": {"message": "Unsupported parameter: 'max_tokens' and 'temperature'. Use 'max_completion_tokens'."}},
+            )
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}], "usage": {}})
+
+    cfg = ModelConfig("new-oai", "openai", "http://x/v1", "", "gpt-5-mini", 0.1, 0.4, 60, 100_000, temperature=0.0)
+    client = LLMClient(transport=httpx.MockTransport(handler))
+    resp = asyncio.run(client.complete(cfg, "sys", "usr", max_tokens=512))
+    assert resp.text == '{"ok": true}'
+    assert "max_tokens" in sent[0]
+    assert "max_completion_tokens" in sent[1] and "max_tokens" not in sent[1] and "temperature" not in sent[1]
+
+    # Second call remembers both overrides cleanly on the first attempt.
+    asyncio.run(client.complete(cfg, "sys", "usr", max_tokens=512))
+    assert len(sent) == 3 and "max_completion_tokens" in sent[2] and "temperature" not in sent[2]

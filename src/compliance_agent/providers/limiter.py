@@ -7,6 +7,10 @@ import time
 WINDOW_S = 60.0
 
 
+class TokenLimitExceeded(ValueError):
+    """Raised when a single request's estimated tokens exceed a model's per-minute cap."""
+
+
 class _WindowSlot:
     __slots__ = ("at", "amount")
 
@@ -55,11 +59,13 @@ class SlidingWindowLimiter:
         return slot
 
     async def take(self, amount: float) -> _WindowSlot:
-        capped = min(float(amount), self.limit)
+        needed = float(amount)
+        if needed > self.limit:
+            raise TokenLimitExceeded(f"request quota ({needed:.0f}) exceeds per-minute limit ({self.limit:.0f})")
         async with self._lock:
-            while (delay := self._wait_for(capped, self._clock())) > 0:
+            while (delay := self._wait_for(needed, self._clock())) > 0:
                 await self._sleep(delay)
-            return self._book(capped, self._clock())
+            return self._book(needed, self._clock())
 
     def adjust(self, slot: _WindowSlot, actual: float) -> None:
         """Update an earlier reservation with actual measured usage."""
@@ -89,29 +95,35 @@ class ModelLimiter:
         self._queued_tokens = 0.0
 
     def estimated_wait(self, estimated_tokens: int) -> float:
+        needed = float(estimated_tokens)
+        if needed > self.tokens.limit:
+            return float("inf")
         now = self._clock()
-        capped = min(float(estimated_tokens), self.tokens.limit)
         return max(
             self.requests._wait_for(self._queued_requests + 1, now),
-            self.tokens._wait_for(self._queued_tokens + capped, now),
+            self.tokens._wait_for(self._queued_tokens + needed, now),
         )
 
     async def acquire(self, estimated_tokens: int) -> _WindowSlot:
-        capped = min(float(estimated_tokens), self.tokens.limit)
+        needed = float(estimated_tokens)
+        if needed > self.tokens.limit:
+            raise TokenLimitExceeded(
+                f"estimated tokens ({int(needed)}) exceed model tokens_per_minute limit ({int(self.tokens.limit)})"
+            )
         self._queued_requests += 1
-        self._queued_tokens += capped
+        self._queued_tokens += needed
         try:
             async with self._lock:
                 while True:
                     now = self._clock()
-                    delay = max(self.requests._wait_for(1, now), self.tokens._wait_for(capped, now))
+                    delay = max(self.requests._wait_for(1, now), self.tokens._wait_for(needed, now))
                     if delay <= 0:
                         self.requests._book(1, now)
-                        return self.tokens._book(capped, now)
+                        return self.tokens._book(needed, now)
                     await self._sleep(delay)
         finally:
             self._queued_requests -= 1
-            self._queued_tokens -= capped
+            self._queued_tokens -= needed
 
     def settle(self, token_slot: _WindowSlot, actual_tokens: int) -> None:
         self.tokens.adjust(token_slot, actual_tokens)

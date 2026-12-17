@@ -106,6 +106,8 @@ class LLMClient:
 
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._http = httpx.AsyncClient(transport=transport, follow_redirects=False)
+        self._use_max_completion_tokens: set[str] = set()
+        self._drop_sampling: set[str] = set()
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -124,7 +126,8 @@ class LLMClient:
         max_tokens: int = 2048,
     ) -> LLMResponse:
         if cfg.api == "openai":
-            target_url, req_headers, req_body = self._build_openai(cfg, system_prompt, user_prompt, max_tokens)
+            param = "max_completion_tokens" if cfg.id in self._use_max_completion_tokens else cfg.max_tokens_param
+            target_url, req_headers, req_body = self._build_openai(cfg, system_prompt, user_prompt, max_tokens, param)
         elif cfg.api == "anthropic":
             target_url, req_headers, req_body = self._build_anthropic(cfg, system_prompt, user_prompt, max_tokens)
         else:
@@ -132,12 +135,27 @@ class LLMClient:
         req_headers.update(cfg.extra_headers())
 
         t0 = time.perf_counter()
-        try:
-            resp = await self._http.post(target_url, headers=req_headers, json=req_body, timeout=cfg.timeout_s)
-        except httpx.TimeoutException as exc:
-            raise LLMTimeout(f"{cfg.id}: timed out after {cfg.timeout_s}s") from exc
-        except httpx.TransportError as exc:
-            raise LLMProviderError(f"{cfg.id}: connection failed: {exc}") from exc
+        if cfg.api == "openai" and cfg.id in self._drop_sampling:
+            for key in ("temperature", "top_p", "seed"):
+                req_body.pop(key, None)
+        resp = await self._post(cfg, target_url, req_headers, req_body)
+        if cfg.api == "openai" and resp.status_code == 400:
+            err_low = resp.text.lower()
+            retry_body = dict(req_body)
+            changed = False
+            if "max_tokens" in retry_body and "max_completion_tokens" in err_low:
+                self._use_max_completion_tokens.add(cfg.id)
+                retry_body["max_completion_tokens"] = retry_body.pop("max_tokens")
+                changed = True
+            if ("temperature" in err_low or "top_p" in err_low or "sampling" in err_low) and any(
+                k in retry_body for k in ("temperature", "top_p", "seed")
+            ):
+                self._drop_sampling.add(cfg.id)
+                for key in ("temperature", "top_p", "seed"):
+                    retry_body.pop(key, None)
+                changed = True
+            if changed:
+                resp = await self._post(cfg, target_url, req_headers, retry_body)
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
 
         if resp.status_code == 429:
@@ -181,13 +199,26 @@ class LLMClient:
             latency_ms=elapsed_ms,
         )
 
+    async def _post(self, cfg: ModelSpec, target_url: str, req_headers: dict[str, str], req_body: dict) -> httpx.Response:
+        try:
+            return await self._http.post(target_url, headers=req_headers, json=req_body, timeout=cfg.timeout_s)
+        except httpx.TimeoutException as exc:
+            raise LLMTimeout(f"{cfg.id}: timed out after {cfg.timeout_s}s") from exc
+        except httpx.TransportError as exc:
+            raise LLMProviderError(f"{cfg.id}: connection failed: {exc}") from exc
+
     @staticmethod
     def _build_openai(
-        cfg: ModelSpec, system_prompt: str, user_prompt: str, max_tokens: int
+        cfg: ModelSpec,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int,
+        max_tokens_param: str | None = None,
     ) -> tuple[str, dict[str, str], dict]:
         headers = {"Content-Type": "application/json"}
         if secret := cfg.api_key():
             headers["Authorization"] = f"Bearer {secret}"
+        param_name = max_tokens_param or cfg.max_tokens_param
         body = {
             **cfg.extra_body,
             **cfg.sampling(),
@@ -196,7 +227,7 @@ class LLMClient:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            cfg.max_tokens_param: max_tokens,
+            param_name: max_tokens,
         }
         return f"{cfg.base_url}/chat/completions", headers, body
 

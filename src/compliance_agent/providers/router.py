@@ -8,7 +8,7 @@ import os
 import random
 import time
 
-from compliance_agent.providers.limiter import ModelLimiter
+from compliance_agent.providers.limiter import ModelLimiter, TokenLimitExceeded
 from compliance_agent.providers.meter import CostMeter, RequestBudget
 from compliance_agent.providers.registry import ModelSpec
 from compliance_agent.providers.transport import (
@@ -125,14 +125,24 @@ class ModelRouter:
                 if self._remaining_time(budget) == 0.0:
                     raise LLMTimeout(f"step {step!r}: request deadline passed") from last_err
                 est_in = base_in_tokens + self._input_overhead[spec.id]
+                est_total = est_in + max_tokens
+                if est_total > spec.tokens_per_minute:
+                    last_err = LLMRequestError(
+                        f"{spec.id}: estimated tokens ({est_total}) exceed tokens_per_minute ({spec.tokens_per_minute})"
+                    )
+                    self.records.append(CallRecord(step, spec.id, time.monotonic(), "TokenLimitExceeded"))
+                    break
                 reservation = await self.meter.reserve(budget, spec.cost_usd(est_in, max_tokens))
                 token_slot = None
                 dispatched_at = None
                 try:
                     try:
-                        token_slot = await asyncio.wait_for(
-                            limiter.acquire(est_in + max_tokens), self._remaining_time(budget)
-                        )
+                        token_slot = await asyncio.wait_for(limiter.acquire(est_total), self._remaining_time(budget))
+                    except TokenLimitExceeded as exc:
+                        await self.meter.settle(budget, reservation, 0.0)
+                        last_err = LLMRequestError(f"{spec.id}: {exc}")
+                        self.records.append(CallRecord(step, spec.id, time.monotonic(), "TokenLimitExceeded"))
+                        break
                     except asyncio.TimeoutError:
                         await self.meter.settle(budget, reservation, 0.0)
                         last_err = AllModelsRateLimited(f"{spec.id}: rate limit wait would pass the request deadline")
@@ -222,14 +232,25 @@ class ModelRouter:
         max_tokens: int,
         budget: RequestBudget,
     ) -> list[ModelSpec]:
+        fitting = [
+            spec
+            for spec in chain
+            if base_in_tokens + self._input_overhead[spec.id] + max_tokens <= spec.tokens_per_minute
+        ]
+        if not fitting:
+            min_needed = min(base_in_tokens + self._input_overhead[spec.id] + max_tokens for spec in chain)
+            caps = {spec.id: spec.tokens_per_minute for spec in chain}
+            raise LLMRequestError(
+                f"step {step!r}: request (~{min_needed} tokens) exceeds tokens_per_minute on all usable models ({caps})"
+            )
         waits = {
             spec.id: self.limiters[spec.id].estimated_wait(base_in_tokens + self._input_overhead[spec.id] + max_tokens)
-            for spec in chain
+            for spec in fitting
         }
-        ready = [spec for spec in chain if waits[spec.id] <= self.policy.rate_limit_max_wait_s]
-        queued = sorted((spec for spec in chain if spec not in ready), key=lambda item: waits[item.id])
+        ready = [spec for spec in fitting if waits[spec.id] <= self.policy.rate_limit_max_wait_s]
+        queued = sorted((spec for spec in fitting if spec not in ready), key=lambda item: waits[item.id])
         if ready:
-            for spec in chain:
+            for spec in fitting:
                 if spec in ready:
                     break
                 self.diverted[spec.id] += 1

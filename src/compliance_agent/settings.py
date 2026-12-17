@@ -115,7 +115,7 @@ def load_settings() -> AgentSettings:
         total_budget_usd=_parse_env_float("TOTAL_BUDGET_USD", "inf", allow_inf=True),
         max_retries=_parse_env_int("MAX_RETRIES", "2"),
         retry_max_delay_s=_parse_env_float("RETRY_MAX_DELAY_S", "30"),
-        rate_limit_max_wait_s=_parse_env_float("RATE_LIMIT_MAX_WAIT_S", "5"),
+        rate_limit_max_wait_s=_parse_env_float("RATE_LIMIT_MAX_WAIT_S", "60"),
         request_timeout_s=_parse_env_float("REQUEST_TIMEOUT_S", "300", positive=True),
         cache_max_entries=_parse_env_int("CACHE_MAX_ENTRIES", "512"),
         cache_ttl_s=_parse_env_float("CACHE_TTL_S", "86400"),

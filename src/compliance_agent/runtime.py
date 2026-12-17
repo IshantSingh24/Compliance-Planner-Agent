@@ -27,10 +27,24 @@ def build_router(settings: AgentSettings, llm: LLMClient, meter: CostMeter | Non
 
 def resolve_chains(models: list[ModelSpec], model_id: str | None, selected_path: pathlib.Path) -> dict[str, list[str]]:
     try:
-        return chains_for_steps(models, model_id, load_selected(selected_path))
+        chains = chains_for_steps(models, model_id, load_selected(selected_path))
     except UnknownSelectedModels as exc:
         logger.warning("ignoring %s: %s; using the models in models.yaml until `optimize` is re-run", selected_path, exc)
-        return chains_for_steps(models, model_id, None)
+        chains = chains_for_steps(models, model_id, None)
+    usable_ids = [m.id for m in models if ModelRouter.usable(m)]
+    if usable_ids:
+        unusable_steps = [step for step, chain in chains.items() if not any(mid in usable_ids for mid in chain)]
+        if unusable_steps:
+            logger.warning(
+                "configured models for %s have no API key set; falling back to usable models in models.yaml",
+                unusable_steps,
+            )
+        # Keep any usable configured model available as fallback so adding only user keys never hits 503.
+        chains = {
+            step: [*chain, *[mid for mid in usable_ids if mid not in chain]]
+            for step, chain in chains.items()
+        }
+    return chains
 
 
 def retry_policy(settings: AgentSettings) -> RetryPolicy:

@@ -338,3 +338,22 @@ def test_a_call_started_just_before_the_deadline_gets_at_most_one_second() -> No
     gw = Gateway({"a": model}, {"plan": ["a"]}, Recording({}), None, RetryPolicy(max_retries=0), sleep=_no_sleep, jitter=lambda: 0.0)
     _run(gw, RequestBudget(cap_usd=1.0, deadline=time.monotonic() + 0.3))
     assert seen == [1.0]  # never the model's own 300 s
+
+
+def test_request_exceeding_tokens_per_minute_is_never_sent_and_falls_back() -> None:
+    from compliance_agent.providers.limiter import ModelLimiter, TokenLimitExceeded
+
+    limiter = ModelLimiter(60, 1000)
+    with pytest.raises(TokenLimitExceeded):
+        asyncio.run(limiter.acquire(1001))
+
+    small = ModelConfig("small", "openai", "http://x/v1", "", "small", 1.0, 1.0, 60, 500)
+    big = ModelConfig("big", "openai", "http://x/v1", "", "big", 1.0, 1.0, 60, 50_000)
+    gw, client = _gw([small, big], ["small", "big"], {})
+    resp = asyncio.run(gw.complete("plan", "sys", "user text", 1000, RequestBudget(cap_usd=1.0)))
+    assert resp.model_id == "big" and client.calls == ["big"]  # small (500 TPM) was never called
+
+    gw_only_small, client2 = _gw([small], ["small"], {})
+    with pytest.raises(LLMRequestError, match="tokens_per_minute"):
+        asyncio.run(gw_only_small.complete("plan", "sys", "user text", 1000, RequestBudget(cap_usd=1.0)))
+    assert client2.calls == [] and gw_only_small.meter.spent_usd == 0.0

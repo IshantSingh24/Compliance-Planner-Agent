@@ -14,7 +14,7 @@ from compliance_agent.citations import match_quote
 from compliance_agent.contracts import OpenQuestion, PlanResponse
 from compliance_agent.manifest import RuleManifest
 from compliance_agent.providers import LLMClient, LLMError, ModelSpec, extract_json_object
-from compliance_agent.providers.limiter import ModelLimiter
+from compliance_agent.providers.limiter import ModelLimiter, TokenLimitExceeded
 from compliance_agent.providers.meter import BudgetExceeded, CostMeter, RequestBudget, RequestCapExceeded
 from compliance_agent.store import TextPassage
 
@@ -207,6 +207,31 @@ def _render_answer(resp: PlanResponse) -> str:
     return "\n".join(lines)
 
 
+async def preflight_judge(llm: LLMClient, judge: ModelSpec) -> None:
+    """Verify the configured judge model responds with valid JSON before any candidate spend."""
+    last_err: Exception | None = None
+    for attempt in range(2):
+        try:
+            resp = await llm.complete(
+                judge,
+                'Reply with JSON only: {"ok": true}',
+                'Ping: {"ok": true}',
+                max_tokens=128,
+            )
+            parsed = extract_json_object(resp.text)
+            if isinstance(parsed, dict):
+                return
+            last_err = ValueError(f"expected JSON object, got {type(parsed).__name__}")
+        except (LLMError, ValueError) as exc:
+            last_err = exc
+            if attempt == 0:
+                await asyncio.sleep(1.0)
+    raise SystemExit(
+        f"judge model {judge.id!r} failed preflight before running trials ({type(last_err).__name__}: {last_err}); "
+        "check its API key, model config, or pass --judge <id>"
+    )
+
+
 async def _judge_with_retries(
     llm: LLMClient,
     judge: ModelSpec,
@@ -222,7 +247,7 @@ async def _judge_with_retries(
     json_tries = 0
     problem = ""
     est_in = (len(system) + len(user)) // 3 + 64
-    max_out = 2048 if judge.tokens_per_minute <= 16_000 else 4096
+    max_out = min(2048 if judge.tokens_per_minute <= 16_000 else 4096, max(256, judge.tokens_per_minute - est_in))
     for net_try in range(4):
         reservation = None
         token_slot = None
@@ -230,7 +255,7 @@ async def _judge_with_retries(
             reservation = await meter.reserve(judge_budget, judge.cost_usd(est_in, max_out))
         try:
             if limiter is not None:
-                token_slot = await limiter.acquire(est_in + min(max_out, 1024))
+                token_slot = await limiter.acquire(est_in + max_out)
             retry_note = (
                 ""
                 if not raw_text
@@ -240,7 +265,7 @@ async def _judge_with_retries(
                 )
             )
             resp = await llm.complete(judge, system, user + retry_note, max_tokens=max_out)
-        except LLMError as exc:
+        except (LLMError, TokenLimitExceeded) as exc:
             if meter is not None and reservation is not None:
                 await meter.settle(judge_budget, reservation, 0.0)
             if limiter is not None and token_slot is not None:
@@ -345,7 +370,7 @@ async def evaluate_end_to_end(
             return _parse
 
         combined_user = "\n\n".join(all_sections)
-        combined_est = int((len(JUDGE_COMBINED_SYSTEM) + len(combined_user)) / 3.6) + 1000
+        combined_est = int((len(JUDGE_COMBINED_SYSTEM) + len(combined_user)) / 3.0) + 1600
         if claims and combined_est > judge.tokens_per_minute:
             (verdicts, _), judge_cost = await _judge_with_retries(
                 llm,

@@ -14,7 +14,8 @@ import time
 from compliance_agent.agent import dump_result
 from compliance_agent.ingest import PassageEmbedder
 from compliance_agent.manifest import load_manifest
-from compliance_agent.providers import LLMClient, load_models_config
+from compliance_agent.providers import LLMClient, ModelSpec, load_models_config
+from compliance_agent.providers.router import ModelRouter
 from compliance_agent.runtime import build_agent, effective_cap, retry_policy
 from compliance_agent.settings import load_settings
 from compliance_agent.store import PassageStore, build_store
@@ -27,6 +28,29 @@ def resolve_judge(arg: str | None, model_ids: list[str], models_path: pathlib.Pa
     if judge_id not in model_ids:
         raise SystemExit(f"judge model {judge_id!r} is not in {models_path} ({sorted(model_ids)})")
     return judge_id
+
+
+def resolve_usable_judge(arg: str | None, models: list[ModelSpec], models_path: pathlib.Path) -> str:
+    """Resolve an explicitly requested judge or auto-pick the strongest usable model."""
+    by_id = {m.id: m for m in models}
+    usable = [m for m in models if ModelRouter.usable(m)]
+    if not usable:
+        needed = list(dict.fromkeys(m.api_key_env for m in models if m.api_key_env))
+        raise SystemExit(f"no usable models in {models_path}; set an API key env var ({needed})")
+    if arg:
+        if arg not in by_id:
+            raise SystemExit(f"judge model {arg!r} is not in {models_path} ({sorted(by_id)})")
+        if not ModelRouter.usable(by_id[arg]):
+            raise SystemExit(f"judge model {arg!r} has no API key set in env var {by_id[arg].api_key_env!r}")
+        return arg
+    env_id = os.getenv("JUDGE_MODEL_ID")
+    if env_id and env_id in by_id and ModelRouter.usable(by_id[env_id]):
+        return env_id
+    picked = max(usable, key=lambda m: (m.price_input_per_m + m.price_output_per_m, -models.index(m)))
+    logging.getLogger(__name__).info(
+        "auto-selected usable judge model %r (JUDGE_MODEL_ID=%r unavailable)", picked.id, env_id
+    )
+    return picked.id
 
 
 def cmd_ingest(args: argparse.Namespace) -> None:
@@ -65,8 +89,9 @@ def cmd_eval(args: argparse.Namespace) -> None:
     from compliance_agent import benchmark as ev
 
     cfg = load_settings()
-    models = {m.id: m for m in load_models_config(cfg.models_config_path)}
-    judge_id = None if args.retrieval_only else resolve_judge(args.judge, list(models), cfg.models_config_path)
+    models_list = load_models_config(cfg.models_config_path)
+    models = {m.id: m for m in models_list}
+    judge_id = None if args.retrieval_only else resolve_usable_judge(args.judge, models_list, cfg.models_config_path)
     manifest = load_manifest(cfg.manifest_path, as_of_date=cfg.as_of_date)
     scenarios = ev.load_scenarios(pathlib.Path(args.scenarios), set(args.ids.split(",")) if args.ids else None)
     if not scenarios:
@@ -110,6 +135,7 @@ def cmd_eval(args: argparse.Namespace) -> None:
                     )
 
                 stats_before = dict(agent.rerank_stats)
+                await ev.preflight_judge(llm, models[judge_id])
                 report["end_to_end"] = await ev.evaluate_end_to_end(
                     agent,
                     llm,
@@ -246,9 +272,9 @@ def cmd_optimize(args: argparse.Namespace) -> None:
 
     models = load_models_config(cfg.models_config_path)
     by_id = {m.id: m for m in models}
-    judge_id = resolve_judge(args.judge, list(by_id), cfg.models_config_path)
+    judge_id = resolve_usable_judge(args.judge, models, cfg.models_config_path)
     excluded = {x.strip() for x in args.exclude.split(",") if x.strip()} if args.exclude else set()
-    if any(m.id not in excluded | {judge_id} for m in models):
+    if any(ModelRouter.usable(m) and m.id not in excluded | {judge_id} for m in models):
         excluded.add(judge_id)
 
     def on_trial(trial) -> None:
@@ -263,6 +289,7 @@ def cmd_optimize(args: argparse.Namespace) -> None:
 
     async def execute():
         async with LLMClient() as llm:
+            await ev.preflight_judge(llm, by_id[judge_id])
             return await optimize_models(
                 models=models,
                 judge=by_id[judge_id],

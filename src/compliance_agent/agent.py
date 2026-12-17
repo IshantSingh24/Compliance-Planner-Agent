@@ -49,7 +49,7 @@ MAX_CHUNKS_PER_DOC_PASS1 = 10
 SUPPORT_CTX_CHAR_BUDGET = 7_500
 PASSAGE_HEADER_EXTRA_CHARS = 160
 
-DECOMPOSE_MAX_TOKENS = 1024
+DECOMPOSE_MAX_TOKENS = 3072
 DRAFT_MAX_TOKENS = 8192
 VERIFY_MAX_TOKENS = 2048
 CALL_ATTEMPTS = 2
@@ -62,18 +62,16 @@ class ModelOutputError(Exception):
 
 
 DECOMPOSE_SYSTEM = """You prepare search queries over Indian SEBI and NSE regulatory documents on \
-algorithmic trading, API trading, algo providers, research analysts and stock brokers.{catalog_block}
+algorithmic trading, API trading, algo providers, research analysts, market infrastructure, and stock brokers.{catalog_block}
 
 Given a business scenario, write 4 to 6 short, focused search queries (each 4 to 8 words; no long \
-keyword lists) that together find every rule deciding whether and how the scenario can be done. Cover \
-ONLY topics relevant to the scenario (do not spend query slots on order-type bans unless order \
-execution is involved, and cover white-box vs black-box / Research Analyst registration whenever \
-algos are developed or offered), including as applicable:
-- each actor's registration, empanelment or exemption (e.g. already empanelled vs trading member in-house vs new provider), registration documents (auditor report certificate strategy RMS write-up), and turnaround time (TAT); whenever an entity builds or offers an algo, dedicate one query specifically to empanelment exemption and registration TAT
-- developer route, strategy category (white-box execution vs black-box / Research Analyst registration), and monthly mock trading rules or exemptions
-- thresholds and limits on both sides, order type bans (market orders, IOC, commodity segment, market price protection limit price), and penalties or caps
-- technical, hosting (broker server vs client static IP) and identification controls, plus static IP sharing (family definition) and update limits
-- prohibitions, nearest compliant alternatives, and documents that amend or supersede others
+keyword lists) that together retrieve every rule deciding whether and how the scenario can be done. Cover \
+only topics relevant to the scenario, including as applicable:
+- registration, empanelment, or exemptions for each participant, plus required submissions, audits, and timelines
+- strategy classification (disclosed/white-box vs undisclosed/black-box), Research Analyst rules, and testing or simulation duties
+- order-speed thresholds, tagging rules, restricted order types, segment-specific bans, and stated penalties or caps
+- technical controls (authentication, IP or server hosting rules, audit trails, eligibility restrictions, and sharing rules)
+- amendments, corrigenda, consolidated replacements, or uncertain tracked-changes drafts that modify earlier clauses
 
 Return only JSON: {"queries": ["...", "..."]}"""
 
@@ -95,47 +93,40 @@ scenario asks or hinges on, put it in open_questions instead of guessing.
 (e.g. "S3") and a short quote (one sentence or less) copied word for word from the passage text \
 under that [S#] header. Never quote the header line itself.
 3. Precedence: a superseding or amending document prevails over the document it amends; a FAQ \
-is lower authority than the circulars; regulations prevail over circulars. Never state that a \
-superseded document is in force, even if another source quotes it. Inside one omnibus master \
-circular or consolidated document, updated operative body clauses (such as numbered fee or \
-conduct clauses) prevail over older un-updated sample client terms, MITC, or annexure templates \
-when their periods or limits differ. In "why", name the prevailing document and the earlier one \
-it overrides.
-4. plan: the concrete steps and conditions needed to do the scenario compliantly. Keep each plan step \
-atomic (one specific requirement, distinction, or exception per step, citing the exact source(s) \
-that establish it) rather than bundling unrelated requirements or actors into one step. Put first \
-the requirements that decide it: who must register or be empanelled (or is exempt from empanelment), \
-and with whom; eligibility criteria and required registration documents (including auditor report, \
-auditor certificate, strategy/RMS write-up, and black-box Research Analyst registration when \
-applicable); both sides of any threshold or distinction the sources draw, with its exact number; \
-turnaround times (TAT) and milestones; monthly mock/simulation session obligations and exclusions; \
-penalties and caps (check [TABLES] passages too); identifiers and digit codes in full (such as full Algo ID and NNF ID field values); where systems \
-must be hosted; which party is principal and which is agent; and exemptions with their stated \
-reason.
-Apply each rule only to the actor and the section it is written for. A rule written for one kind \
-of entity (for example a client writing its own algo) does not carry over to another (for example \
-the users of a provider's product), even when the wording looks general. Where a later circular \
-restricts client static IP access solely to self-developed tech-savvy retail investors, never tell \
-ordinary retail clients of a vendor/app or broker platform to provide their own static IP — state \
-instead whose static IP applies per the sources (broker or vendor infrastructure). Never invent conditional \
-loopholes that contradict the scenario's stated parties (for instance, do not say a friend or general \
-subscriber may use an investor's algo or static IP 'if they are family / tech-savvy').
-5. not_allowed: anything in the scenario the rules forbid (including the scenario's specific actor \
-such as a non-family friend or unempanelled app), always including every monetary penalty, cap, \
-escalation, or suspension/revocation of empanelment or registration the sources state (check [TABLES] \
-too), plus the nearest allowed alternative the sources support.
-6. open_questions: only points the scenario asks about or depends on that the sources leave \
-unstated. Never infer "no fee", "not allowed", "allowed" or "lapses" from silence: if the scenario \
-asks about it and no source states it, state the rule the sources do give and raise the point \
-here. If the scenario hinges on a novel tool, technology, or product model (e.g. AI-generated code \
-or copy-trading) that no source defines or addresses, NEVER claim in plan or not_allowed that the \
-tool fails the rule or disqualifies the client; state only the general rule neutrally and leave \
-whether or how the novel case satisfies it in open_questions. If a multi-part question settles one \
-part (e.g. timeline) while leaving another unstated (e.g. regulatory fee or approval timeline), \
-answer the settled part and put the unstated part in open_questions. Do not ask about details the \
-scenario did not ask for (forms, referenced annexures, other circulars). Never list as open a point \
-a source states, and never question a rule or number in the plan. In why_unclear, say what the \
-sources state and what they leave out. Return [] if everything is settled.
+is lower authority than the circulars; regulations prevail over circulars; an uncertain draft \
+never overrides an in-force circular (and if a point rests solely on an uncertain document, state \
+that clearly). Inside one consolidated circular, updated operative clauses prevail over earlier \
+sample templates or annexures when limits differ. Whenever a source's `[S#]` header shows \
+`amended by <doc> (<scope>)`, NEVER copy the older pre-amendment requirement on `<scope>` as a \
+blanket rule — discard the overridden wording, apply ONLY the amending circular's narrower scope \
+or prohibition instead, and in "why" name the prevailing document and the earlier one it overrides. \
+In particular, when an amending circular restricts a control or prerequisite to a qualified subset \
+of investors and forbids giving it to ordinary platform users, never instruct ordinary platform end \
+users to provide it — state whose infrastructure or credentials apply under the latest rule.
+4. plan: the concrete, atomic steps and conditions needed to handle the scenario compliantly. Keep \
+each step focused on one specific requirement, exemption, or condition rather than bundling unrelated \
+parties or rules. Cover cleanly as supported by the sources:
+- who must register or be empanelled, and with whom (for example Exchange empanelment vs SEBI \
+registration — state clearly when only Exchange empanelment applies and when SEBI registration applies \
+to a specific category such as undisclosed-logic strategies);
+- eligibility criteria, required applications/certificates, operational controls, hosting location, \
+and stated timelines or milestones;
+- both sides of any numeric threshold or rule split, full regulatory identifiers/codes, testing \
+obligations or exemptions, and principal-vs-agent responsibility.
+Apply every rule strictly to the actor and scope it is written for. When multiple sources discuss \
+credentials, infrastructure, or controls, verify across ALL sources — especially any newer narrowing \
+circular — which actor owns each requirement instead of merging earlier broad language onto the wrong \
+party or end user. Never invent conditional exceptions that contradict the scenario's facts.
+5. not_allowed: anything in the scenario the rules prohibit, including any stated monetary penalties, \
+caps, or suspension/revocation consequences (check [TABLES] passages too), paired with the nearest \
+compliant alternative supported by the sources.
+6. open_questions: only points the scenario asks about or depends on that the sources leave unstated. \
+Never infer permission, prohibition, fee waiver, or automatic surrender from silence: state what the \
+sources do specify and raise the unstated part here. If the scenario involves a novel tool, workflow, \
+or setup that no source defines or addresses, do not claim in plan or not_allowed that it disqualifies \
+or satisfies the rule; state the general rule neutrally and leave the unaddressed classification to \
+open_questions. Do not ask about details the scenario did not raise or question figures already settled \
+in the sources. Return [] if everything is settled.
 
 Return only JSON with this shape:
 {"plan": [{"step": "...", "why": "...", "citations": [{"source": "S1", "quote": "..."}]}],
@@ -181,17 +172,16 @@ not-allowed items, and the numbered open questions with the reason each was rais
 
 Give each question one type:
 - gap: the rules are silent or contradict each other on a requirement the scenario needs, \
-including whether a novel tool, technology, or product model in the scenario (for example AI-generated \
-code or copy-trading) meets a regulatory definition or category when the rules neither address nor \
-classify that case.
+including whether a novel tool, method, or product arrangement in the scenario meets a regulatory \
+definition or category when the rules neither address nor classify that case.
 - answered: the plan, the not-allowed items or the stated reason already give the answer.
 - reference: it asks for the contents of a form, annexure, format, checklist or other document the \
 rules point to; the requirement (use or follow that document) is already the answer.
 - delegated: the rules say who sets the value or decides the detail (for example a broker's own \
 limits, or a figure an exchange publishes or a regulator prescribes from time to time).
 - scenario_fact: it turns on an unstated fact about the people or business while the legal rules for \
-each case are clear; do NOT use scenario_fact when the scenario already states the setup (such as \
-using an AI tool or third-party app) and the gap is how the rules classify it.
+each case are clear; do NOT use scenario_fact when the scenario already states the setup and the \
+open point is how the rules classify it.
 - commercial: business terms between the parties that no rule fixes.
 A question asking for more detail than the rules give about a requirement they explicitly cover \
 (its exact form field, format, procedural detail, or sub-checklist) is reference or delegated, not \
@@ -310,7 +300,8 @@ class ComplianceAgent:
         self._resolve_input_tokens = worst_tokens(len(RESOLVE_SYSTEM) + SOURCE_CHAR_BUDGET)
         self._filter_input_tokens = worst_tokens(len(OPEN_FILTER_SYSTEM) + MAX_SCENARIO_CHARS) + DRAFT_MAX_TOKENS
         self._page_chunks: dict[tuple[str, int], list[TextPassage]] | None = None
-        self.decompose_fingerprint = fingerprint({"prompt": self._decompose_system, "model": self.chains["decompose"][0]})
+        primary_decompose = next((m.id for m in router.chain("decompose") if router.usable(m)), self.chains["decompose"][0])
+        self.decompose_fingerprint = fingerprint({"prompt": self._decompose_system, "model": primary_decompose})
         self.config_fingerprint = fingerprint(
             {
                 "prompts": [self._decompose_system, PLAN_SYSTEM, SUPPORT_SYSTEM, RESOLVE_SYSTEM, OPEN_FILTER_SYSTEM],
@@ -521,7 +512,36 @@ class ComplianceAgent:
                 bonus = (TOP_QUERY_HIT_BOOST / (rank + 1)) if rank < 3 else 0.0
                 rrf_scores[item.id] = rrf_scores.get(item.id, 0.0) + weight / (RETRIEVE_RRF_K + rank + 1) + bonus
                 passages_by_id[item.id] = item
-        ordered = sorted(passages_by_id.values(), key=lambda item: (self._manifest.uncertain(item.doc), -rrf_scores[item.id]))
+        ordered = sorted(
+            passages_by_id.values(),
+            key=lambda item: -(0.65 if self._manifest.uncertain(item.doc) else 1.0) * rrf_scores[item.id],
+        )
+        # Ensure active amending circulars for top-ranked sources enter the 24k context alongside older clauses.
+        if len(ordered) >= 10 and hasattr(self._store, "embed_query") and hasattr(self._store, "nearest_in_doc"):
+            base_query = queries[0] if queries else ""
+            top_docs = {item.doc for item in ordered[:15]}
+            already_prominent = {item.doc for item in ordered[:12]}
+            added = False
+            for doc in list(top_docs):
+                meta = self._manifest.docs.get(doc)
+                if meta is None:
+                    continue
+                doc_score = max((rrf_scores[item.id] for item in ordered if item.doc == doc), default=0.0)
+                for amend in meta.amended_by:
+                    if amend.by not in self._allowed_docs or amend.by in already_prominent:
+                        continue
+                    already_prominent.add(amend.by)
+                    q_vec = self._store.embed_query(f"{amend.scope} {base_query}".strip())
+                    for hit in self._store.nearest_in_doc(amend.by, q_vec, k=2):
+                        passages_by_id.setdefault(hit.id, hit)
+                        if rrf_scores.get(hit.id, 0.0) < doc_score:
+                            rrf_scores[hit.id] = doc_score
+                            added = True
+            if added:
+                ordered = sorted(
+                    passages_by_id.values(),
+                    key=lambda item: -(0.65 if self._manifest.uncertain(item.doc) else 1.0) * rrf_scores[item.id],
+                )
         return self._pack_sources(ordered, max_per_doc=MAX_CHUNKS_PER_DOC_PASS1)
 
     def _passage_header(self, label: str, passage: TextPassage) -> str:
@@ -615,7 +635,7 @@ class ComplianceAgent:
         *,
         scenario: str = "",
         sources: Sequence[TextPassage] = (),
-        keep_on_error: bool = True,
+        keep_on_error: bool = False,
     ) -> tuple[list[PlanStep], list[NotAllowed], list[PlanStep | NotAllowed]]:
         claims = [(p.step, p.citations) for p in plan] + [(f"Not allowed: {n.what}", n.citations) for n in not_allowed]
         if not claims:
@@ -688,7 +708,7 @@ class ComplianceAgent:
             budget,
             scenario=scenario,
             sources=sources,
-            keep_on_error=True,
+            keep_on_error=False,
         )
         response.plan, response.not_allowed = kept_plan, kept_na
         return rejected
@@ -816,7 +836,8 @@ class ComplianceAgent:
                 except (ValueError, ValidationError) as exc:
                     logger.warning("%s: invalid JSON from %s (attempt %d): %s", step, resp.model_id, attempt + 1, exc)
                     if resp.output_tokens >= 0.95 * token_limit:
-                        token_limit = max_tokens // 2
+                        if step != "decompose":
+                            token_limit = max_tokens // 2
                         prompt = (
                             f"{user}\n\nYour previous answer was cut off at the length limit. Return a shorter "
                             "answer: merge related items, keep one short quote per citation, and return only "
@@ -841,7 +862,7 @@ _PARTY_NAMES = {
     "SEBI": r"sebi",
 }
 _REGISTERED_WITH_RE = re.compile(
-    r"\b(?:register\w*|empanel+\w*)\b[^.;]{0,60}?\bwith (?:the |a |an |each |all |every |relevant |concerned |respective )*"
+    r"\b(?:register\w*|empanel+\w*)\b[^.,;]{0,35}?\bwith (?:the |a |an |each |all |every |relevant |concerned |respective )*"
     r"(" + "|".join(_PARTY_NAMES.values()) + r")\b",
     re.I | re.S,
 )

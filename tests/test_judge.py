@@ -119,3 +119,31 @@ def test_judge_retries_transient_llm_error(monkeypatch):
     flaky = FlakyLLM()
     verdicts, _ = asyncio.run(ev._judge(flaky, judge, "sys", "usr", 1, "covered"))
     assert verdicts == [True] and flaky.calls == 2
+
+
+def test_resolve_usable_judge_auto_selects_and_preflight_blocks_broken_judge(monkeypatch) -> None:
+    import asyncio
+    import httpx
+    from compliance_agent import benchmark as ev
+    from compliance_agent.cli import resolve_usable_judge
+    from compliance_agent.providers import LLMClient, ModelSpec as ModelConfig
+
+    monkeypatch.delenv("NV_KEY", raising=False)
+    monkeypatch.setenv("OAI_KEY", "sk-ok")
+    nv = ModelConfig("nemotron-super", "openai", "http://nv/v1", "NV_KEY", "nv", 0.15, 0.5, 15, 400_000)
+    cheap_oai = ModelConfig("oai-mini", "openai", "http://oai/v1", "OAI_KEY", "m1", 0.1, 0.4, 60, 100_000)
+    strong_oai = ModelConfig("oai-strong", "openai", "http://oai/v1", "OAI_KEY", "m2", 1.0, 4.0, 60, 100_000)
+
+    monkeypatch.setenv("JUDGE_MODEL_ID", "nemotron-super")
+    assert resolve_usable_judge(None, [nv, cheap_oai, strong_oai], pathlib.Path("models.yaml")) == "oai-strong"
+
+    monkeypatch.setenv("JUDGE_MODEL_ID", "removed-model")
+    assert resolve_usable_judge(None, [cheap_oai, strong_oai], pathlib.Path("models.yaml")) == "oai-strong"
+
+    with pytest.raises(SystemExit, match="no usable"):
+        monkeypatch.delenv("OAI_KEY", raising=False)
+        resolve_usable_judge(None, [nv, strong_oai], pathlib.Path("models.yaml"))
+
+    client = LLMClient(transport=httpx.MockTransport(lambda _r: httpx.Response(401, json={"error": "bad key"})))
+    with pytest.raises(SystemExit, match="failed preflight"):
+        asyncio.run(ev.preflight_judge(client, strong_oai))

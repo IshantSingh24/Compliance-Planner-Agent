@@ -44,6 +44,15 @@ def build_fallbacks(
     for step in STEPS:
         primary = selected[step]
         others = [m for m in ordered_ids if m != primary]
-        others.sort(key=lambda m: (-best_quality.get((step, m), -1.0), cost_rank[m]))
+
+        def rank_key(mid: str) -> tuple[int, float, int]:
+            q = best_quality.get((step, mid))
+            if q is None:
+                return (1, 0.0, cost_rank[mid])  # untested models precede models tested and proven weak
+            if q >= 0.5:
+                return (0, -q, cost_rank[mid])  # tested good models first, highest quality first
+            return (2, -q, cost_rank[mid])  # tested failing/poor models last
+
+        others.sort(key=rank_key)
         chains[step] = others
     return chains

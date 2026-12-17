@@ -214,14 +214,14 @@ def test_a_cap_that_pays_for_the_draft_but_not_its_checks_is_refused_up_front() 
     assert "plan" not in llm.calls
 
 
-def test_a_check_that_times_out_is_logged_not_silent(caplog) -> None:
+def test_a_check_that_times_out_is_logged_and_drops_unchecked_claims(caplog) -> None:
     llm = FakeLLM(hang={"support", "resolve"})
     planner = _planner(CHEAP, llm)
     with caplog.at_level(logging.WARNING, logger="compliance_agent.agent"):
         result = asyncio.run(planner.run(SCENARIO, effective_cap(AUTO, None, planner.answer_cost_bound)))
-    assert [s.step for s in result.response.plan] == ["Get a unique API key per user"]  # code-checked quotes kept
-    assert "support check skipped (LLMTimeout" in caplog.text and "claims returned unchecked" in caplog.text
-    assert "open-question check skipped (LLMTimeout" in caplog.text
+    assert result.response.plan == [] and result.response.not_allowed == []  # unchecked claims are never returned
+    assert any("Can a compliant plan" in q.question for q in result.response.open_questions)
+    assert "support check skipped (LLMTimeout" in caplog.text and "claims removed" in caplog.text
 
 
 # ---- through the API -------------------------------------------------------------------------------
